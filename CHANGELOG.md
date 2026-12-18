@@ -3,9 +3,13 @@
 ## [Unreleased]
 <!-- New unreleased changes go here -->
 
-### 2026-12-18 (#59, #60, #61)
-- **feat:** `NodeDevice` per-node CRD sets BIG TCP GSO/GRO sizes on physical NICs through the node agent. Explicit byte sizes or `auto` use the driver's reported TSO ceiling; unsupported NICs and invalid sizes are refused in per-device status. Both IPv6 and IPv4 limits are set together and read back (#61).
-- **docs:** removed an unverified requeue interval from the presentation (#59) and an unsupported design conclusion from the November research note (#60).
+## [v0.5.0] — 2026-12-18
+
+### Added
+- `NodeDevice` per-node CRD sets BIG TCP GSO/GRO sizes on physical NICs through the node agent. Explicit byte sizes or `auto` use the driver's reported TSO ceiling; unsupported NICs and invalid sizes are refused in per-device status. Both IPv6 and IPv4 limits are set together and read back (#61).
+
+### Documentation
+- Removed an unverified requeue interval from the presentation (#59) and an unsupported design conclusion from the November research note (#60).
 
 ### 2026-11-24 (#16)
 - **test:** #16 closed on the verified plumbing (master's decision): the `test/` image builds, is pushed, runs as a Job, and short exits 0 with five standard skips on stormcos machines (pvetest1 cc9b077f0d, pvetest2 b12b5e1664, at 3c4c2ff). The run against a live operator, and the operator-level checks deferred to it (#9, #12–#15, #19, #44, #45, #47, #48), moved to #57, which waits for a non-stormcos rustkube cluster (#30). No code change.

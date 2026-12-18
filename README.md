@@ -15,7 +15,7 @@ Network Operator (CNO)**.
 > with the agent DaemonSet, RBAC and config, and manages their
 > **lifecycle**.
 
-Version **0.4.0**. Everything below is read from the source at that version;
+Version **0.5.0**. Everything below is read from the source at that version;
 where the code does not do something yet, this README says so. A short
 slide deck of the same material is in [`docs/presentation.md`](docs/presentation.md)
 (Marp: `npx @marp-team/marp-cli docs/presentation.md`).

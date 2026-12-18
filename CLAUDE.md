@@ -98,9 +98,10 @@ object PUT.
 
 ## Version
 
-`0.4.0` (tag `v0.4.0`). Version locations, all must match: `Cargo.toml`,
-`deploy/operator.yaml` and `deploy/vlan.yaml` (image tags, twice in the
-latter), the OCI-archive example in `README.md`.
+`0.5.0` (tag `v0.5.0`). Version locations, all must match: `Cargo.toml`,
+the network-operator package in `Cargo.lock`, `deploy/operator.yaml` and
+`deploy/vlan.yaml` (image tags, twice in the latter), the three CRD stamps
+in `deploy/crds/`, and the current version in `README.md`.
 `Cargo.lock` is committed (the image builds `--locked`). A version bump
 also needs `make crds` (the CRD carries the version stamp; a unit test fails
 until `deploy/crds/` matches).
@@ -399,7 +400,7 @@ until `deploy/crds/` matches).
 
 ## Status
 
-v0.4.0. Renders, applies, drift-heals and reports on Cilium for all five
+v0.5.0. Renders, applies, drift-heals and reports on Cilium for all five
 modes plus the optional standalone Envoy; serves `/healthz`, `/readyz`,
 `/metrics` on :9446; and carries the VLAN layer (`VLAN` CR, `run
 --controllers vlan`, `node-agent`, #32). Standalone (#30): it does not
