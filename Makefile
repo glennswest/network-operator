@@ -18,6 +18,7 @@ clippy:
 crds:
 	cargo run -q --bin crdgen -- network > deploy/crds/network.storm.io_networks.yaml
 	cargo run -q --bin crdgen -- vlan > deploy/crds/network.storm.io_vlans.yaml
+	cargo run -q --bin crdgen -- node-device > deploy/crds/network.storm.io_nodedevices.yaml
 
 # Accept a deliberate change to what gets installed. Review the diff first.
 golden:
@@ -33,6 +34,7 @@ deploy:
 # The VLAN layer alone (#32): the only part that may run on stormcos.
 deploy-vlan:
 	kubectl apply -f deploy/crds/network.storm.io_vlans.yaml
+	kubectl apply -f deploy/crds/network.storm.io_nodedevices.yaml
 	kubectl apply -f deploy/vlan.yaml
 
 

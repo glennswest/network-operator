@@ -1,6 +1,6 @@
-# The VLAN layer alone (#32): the VLAN controller and its node agent. Apply
-# after deploy/crds/network.storm.io_vlans.yaml (the controller also
-# registers it itself).
+# The VLAN layer and node NIC settings (#32, #61): the VLAN controller and
+# its node agent. Apply the CRDs in deploy/crds/ first, or let the controller
+# register them on startup.
 #
 # This is the only part of network-operator that may run on stormcos: the
 # controller runs `--controllers vlan`, so the Cilium controller never starts,
@@ -20,7 +20,7 @@ kind: ClusterRole
 metadata:
   name: network-operator-vlan
 rules:
-# Self-registration of the VLAN CRD (src/register.rs).
+# Self-registration of the VLAN and NodeDevice CRDs (src/register.rs).
 - apiGroups: ["apiextensions.k8s.io"]
   resources: ["customresourcedefinitions"]
   verbs: ["get", "create", "update"]

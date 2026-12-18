@@ -2,7 +2,7 @@
 //! 2a): puts the accepted VLANs on one bridge's uplink ports and reports what
 //! the node carries.
 //!
-//! What it may touch, and nothing else:
+//! Its VLAN pass may touch only:
 //!
 //! - `vlan_filtering` on the bridge it was started for: turned **on** when a
 //!   VLAN names that bridge, never turned off (a bridge with filtering on and
@@ -12,7 +12,9 @@
 //!   `owned` list in its node annotation); an entry already there is used,
 //!   not claimed. VLAN 1, the ports' PVID, is never added, removed or claimed.
 //!
-//! It never creates, deletes, enslaves or re-addresses a link. The pods'
+//! The same process also reconciles `NodeDevice` BIG TCP limits on physical
+//! NICs; see [`crate::device`]. It never creates, deletes, enslaves or
+//! re-addresses a link. The pods'
 //! ports are the CNI bridge plugin's (the NAD's `vlan`).
 //!
 //! The pass is [`actions`] (pure) then [`apply`] (netlink), and the report

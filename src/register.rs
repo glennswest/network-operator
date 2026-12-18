@@ -1,5 +1,6 @@
-//! Self-registration of the operator's CRDs — `Network`, and `VLAN` when the
-//! VLAN controller runs (#32) — kept current across upgrades (#13).
+//! Self-registration of the operator's CRDs — `Network`, plus `VLAN` and
+//! `NodeDevice` when the VLAN controller runs (#32, #61) — kept current
+//! across upgrades (#13).
 //!
 //! The CRD is stamped with the operator version that wrote it
 //! ([`VERSION_ANNOTATION`]). On start the operator creates it if absent, and
@@ -224,6 +225,11 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(shipped, vlan_crd(), "deploy/crds/ is stale: run `make crds`");
+        let shipped: CustomResourceDefinition = serde_yaml::from_str(include_str!(
+            "../deploy/crds/network.storm.io_nodedevices.yaml"
+        ))
+        .unwrap();
+        assert_eq!(shipped, node_device_crd(), "deploy/crds/ is stale: run `make crds`");
     }
 
     #[test]

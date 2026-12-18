@@ -2,7 +2,7 @@
 //! from the code. Regenerate with `make crds`; never hand-edit the output.
 //! Each is the CRD exactly as the operator registers it, version stamp
 //! included. `crdgen` (or `crdgen network`) prints `Network`'s; `crdgen vlan`
-//! prints `VLAN`'s (#32).
+//! prints `VLAN`'s (#32), and `crdgen node-device` prints `NodeDevice`'s (#61).
 
 fn main() -> anyhow::Result<()> {
     let crd = match std::env::args().nth(1).as_deref() {

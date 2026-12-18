@@ -5,7 +5,7 @@
 # binary is /usr/sbin/network-operator. stormoptions applies this when the
 # VLAN option is enabled; nothing starts it at boot (registry start = false).
 #
-# Only the VLAN controller and its node agent. Nothing here may ever run the
+# The VLAN controller and node agent (also applies NodeDevice BIG TCP). Nothing here may ever run the
 # Network/Cilium controller on stormcos (#30); tests/deploy.rs checks it.
 # Namespace `network-operator` (stormoptions creates an option's namespace).
 ---
@@ -20,7 +20,7 @@ kind: ClusterRole
 metadata:
   name: network-operator-vlan
 rules:
-# Self-registration of the VLAN CRD (src/register.rs).
+# Self-registration of the VLAN and NodeDevice CRDs (src/register.rs).
 - apiGroups: ["apiextensions.k8s.io"]
   resources: ["customresourcedefinitions"]
   verbs: ["get", "create", "update"]
@@ -150,8 +150,8 @@ spec:
             drop: ["ALL"]
 ---
 # The node agent: host network (it programs the host's bridge over netlink),
-# NET_ADMIN and nothing else. It touches only `vlan_filtering` and the VLAN
-# entries it added on BRIDGE's uplink ports (src/vlan/agent.rs).
+# NET_ADMIN and nothing else. It applies bridge VLAN entries and physical
+# NIC BIG TCP limits (src/vlan/agent.rs, src/device.rs).
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

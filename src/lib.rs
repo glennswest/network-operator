@@ -14,6 +14,7 @@
 //! The VLAN layer ([`vlan`], #32) is a second, independent controller: `VLAN`
 //! CRs -> Multus NetworkAttachmentDefinitions, namespace defaults, and the
 //! node agent that puts each VLAN on the node bridge's uplinks.
+//! That agent also applies `NodeDevice` BIG TCP settings to physical NICs.
 
 pub mod apply;
 pub mod controller;

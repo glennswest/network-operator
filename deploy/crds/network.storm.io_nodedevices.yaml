@@ -1,0 +1,86 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    network.storm.io/operator-version: 0.4.0
+  name: nodedevices.network.storm.io
+spec:
+  group: network.storm.io
+  names:
+    categories: []
+    kind: NodeDevice
+    plural: nodedevices
+    shortNames: []
+    singular: nodedevice
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns: []
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for NodeDeviceSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              devices:
+                default: []
+                description: Physical interfaces on this node. An absent entry leaves that link alone.
+                items:
+                  properties:
+                    bigTcp:
+                      anyOf:
+                      - type: string
+                      - required:
+                        - gro
+                        - gso
+                      description: Absent leaves the kernel's existing limits alone. `auto` uses the driver's TSO maximum; explicit sizes are bytes, for both IP families.
+                      nullable: true
+                      properties:
+                        gro:
+                          format: uint32
+                          minimum: 0.0
+                          type: integer
+                        gso:
+                          format: uint32
+                          minimum: 0.0
+                          type: integer
+                      type: object
+                    name:
+                      type: string
+                  required:
+                  - name
+                  type: object
+                type: array
+            type: object
+          status:
+            nullable: true
+            properties:
+              devices:
+                default: []
+                items:
+                  properties:
+                    name:
+                      type: string
+                    ready:
+                      type: boolean
+                    reason:
+                      type: string
+                  required:
+                  - name
+                  - ready
+                  - reason
+                  type: object
+                type: array
+              observedGeneration:
+                default: 0
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        title: NodeDevice
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
