@@ -207,6 +207,11 @@ until `deploy/crds/` matches).
       2026-11-24: same six still open, no activity (checked with gh). Asked
       the owner: keep #32 open for the live run, or close on the code (as
       #16 was) and move the live `vlan` run to #57. Stopped there.
+      2026-12-18: code remains complete. Live acceptance still waits on
+      stormcentral#1333 (runner VLAN writes), rustkube-node#346/#347/#351
+      (namespace default, isolation, podIP), and stormcos-options#23
+      (deploying the VLAN option). stormcos#913 remains DHCP-only. Keep #32
+      open until the `vlan` suite passes on a test machine.
 - [x] #27 golden (decided #18). Shape, from stormcos's optional-operator
       precedent (stormcos docs/OPTIONS.md; nfsop, stormblock-operator):
       registry kind `service`, `start = false` (carried, never booted; #30),
