@@ -121,8 +121,8 @@ From the code, working now:
   digests and overlapping `cilium-config` values as stormcos's static
   manifests — checked by `tests/parity.rs` against a verbatim copy.
 - **Applies** with server-side apply, field manager `network-operator`.
-- **Defers**, not fails, `cilium.io` CRs whose CRDs `cilium-operator` has not
-  installed yet — requeues in 10 s (`WaitingForCiliumCRDs`).
+- **Defers** `cilium.io` CRs while their CRDs are absent
+  (`WaitingForCiliumCRDs`).
 - **Drift-heals**: watches its owned objects; an edit or deletion re-triggers
   a reconcile.
 - **Reaps** what a new config no longer renders: Hubble relay + Services,
