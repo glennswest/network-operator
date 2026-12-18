@@ -5,11 +5,11 @@
 //! manages Cilium's data; `network-operator` manages Cilium's lifecycle.
 
 use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy};
+use k8s_openapi::api::core::v1::PodAffinityTerm;
 use k8s_openapi::api::core::v1::{
     Affinity, Container, PodAntiAffinity, PodSpec, PodTemplateSpec, Probe,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
-use k8s_openapi::api::core::v1::PodAffinityTerm;
 use std::collections::BTreeMap;
 
 use crate::modes::EffectiveConfig;
@@ -129,7 +129,10 @@ fn pod_spec(cfg: &EffectiveConfig) -> PodSpec {
                 host_port("health", HEALTH_PORT),
                 host_port("prometheus", super::OPERATOR_PROMETHEUS_PORT),
             ]),
-            volume_mounts: Some(vec![mount_ro("cilium-config-path", "/tmp/cilium/config-map")]),
+            volume_mounts: Some(vec![mount_ro(
+                "cilium-config-path",
+                "/tmp/cilium/config-map",
+            )]),
             termination_message_policy: Some("FallbackToLogsOnError".to_string()),
             ..Default::default()
         }],
@@ -154,7 +157,11 @@ mod tests {
         let selector = spec.selector.match_labels.unwrap();
         let labels = spec.template.metadata.unwrap().labels.unwrap();
         for (k, v) in &selector {
-            assert_eq!(labels.get(k), Some(v), "pod template must match selector on {k}");
+            assert_eq!(
+                labels.get(k),
+                Some(v),
+                "pod template must match selector on {k}"
+            );
         }
     }
 
@@ -180,8 +187,15 @@ mod tests {
     fn runs_the_generic_operator_because_ipam_is_never_cloud() {
         let d = deploy(&cfg_for(Mode::Overlay));
         let c = &d.spec.unwrap().template.spec.unwrap().containers[0];
-        assert!(c.image.as_deref().unwrap().starts_with("quay.io/cilium/operator-generic@sha256:"));
-        assert_eq!(c.command.as_deref(), Some(&["cilium-operator-generic".to_string()][..]));
+        assert!(c
+            .image
+            .as_deref()
+            .unwrap()
+            .starts_with("quay.io/cilium/operator-generic@sha256:"));
+        assert_eq!(
+            c.command.as_deref(),
+            Some(&["cilium-operator-generic".to_string()][..])
+        );
     }
 
     #[test]

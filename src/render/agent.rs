@@ -27,8 +27,8 @@ use crate::modes::EffectiveConfig;
 
 use super::util::*;
 use super::{
-    common_labels, meta, typed, Rendered, AGENT_DS, AGENT_HEALTH_PORT, AGENT_SA, CONFIG_MAP,
-    AGENT_PROMETHEUS_PORT, ENVOY_METRICS_PORT, HUBBLE_METRICS_PORT, HUBBLE_PEER_PORT,
+    common_labels, meta, typed, Rendered, AGENT_DS, AGENT_HEALTH_PORT, AGENT_PROMETHEUS_PORT,
+    AGENT_SA, CONFIG_MAP, ENVOY_METRICS_PORT, HUBBLE_METRICS_PORT, HUBBLE_PEER_PORT,
 };
 
 /// Pod selector label. Immutable on a DaemonSet, so it must never be derived
@@ -39,8 +39,19 @@ const APP_LABEL: (&str, &str) = ("k8s-app", "cilium");
 /// upstream install — narrower than blanket `privileged: true`, which is what
 /// this used to grant.
 const AGENT_CAPS: &[&str] = &[
-    "CHOWN", "KILL", "NET_ADMIN", "NET_RAW", "IPC_LOCK", "SYS_MODULE", "SYS_ADMIN",
-    "SYS_RESOURCE", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "SYSLOG",
+    "CHOWN",
+    "KILL",
+    "NET_ADMIN",
+    "NET_RAW",
+    "IPC_LOCK",
+    "SYS_MODULE",
+    "SYS_ADMIN",
+    "SYS_RESOURCE",
+    "DAC_OVERRIDE",
+    "FOWNER",
+    "SETGID",
+    "SETUID",
+    "SYSLOG",
 ];
 
 /// Entering PID 1's namespaces needs these three and nothing else.
@@ -137,28 +148,30 @@ fn agent_container(cfg: &EffectiveConfig) -> Container {
         }),
         security_context: Some(caps(AGENT_CAPS)),
         termination_message_policy: Some("FallbackToLogsOnError".to_string()),
-        volume_mounts: Some(vec![
-            mount_ro("cilium-config-path", "/tmp/cilium/config-map"),
-            mount("cilium-run", "/var/run/cilium"),
-            mount_bidirectional("bpf-maps", "/sys/fs/bpf"),
-            mount("etc-cni-netd", "/host/etc/cni/net.d"),
-            mount("cni-path", "/host/opt/cni/bin"),
-            mount_ro("lib-modules", "/lib/modules"),
-            mount("xtables-lock", "/run/xtables.lock"),
-            mount("host-proc-sys-net", "/host/proc/sys/net"),
-            mount("host-proc-sys-kernel", "/host/proc/sys/kernel"),
-            mount("tmp", "/tmp"),
-            // Where the host bind-mounts pod network namespaces; 1.20 reads
-            // them from here rather than through /proc.
-            mount_host_to_container("cilium-netns", "/var/run/cilium/netns"),
-        ]
-        .into_iter()
-        // A standalone Envoy reaches xDS through this directory, so the agent
-        // has to serve it from the same host path Envoy mounts.
-        .chain(cfg.envoy.then(super::envoy::agent_socket_mount))
-        // The IPsec keyfile (`ipsec-key-file` in cilium-config, #44).
-        .chain(ipsec(cfg).then(|| mount_ro(IPSEC_VOLUME, crate::ipsec::MOUNT_PATH)))
-        .collect()),
+        volume_mounts: Some(
+            vec![
+                mount_ro("cilium-config-path", "/tmp/cilium/config-map"),
+                mount("cilium-run", "/var/run/cilium"),
+                mount_bidirectional("bpf-maps", "/sys/fs/bpf"),
+                mount("etc-cni-netd", "/host/etc/cni/net.d"),
+                mount("cni-path", "/host/opt/cni/bin"),
+                mount_ro("lib-modules", "/lib/modules"),
+                mount("xtables-lock", "/run/xtables.lock"),
+                mount("host-proc-sys-net", "/host/proc/sys/net"),
+                mount("host-proc-sys-kernel", "/host/proc/sys/kernel"),
+                mount("tmp", "/tmp"),
+                // Where the host bind-mounts pod network namespaces; 1.20 reads
+                // them from here rather than through /proc.
+                mount_host_to_container("cilium-netns", "/var/run/cilium/netns"),
+            ]
+            .into_iter()
+            // A standalone Envoy reaches xDS through this directory, so the agent
+            // has to serve it from the same host path Envoy mounts.
+            .chain(cfg.envoy.then(super::envoy::agent_socket_mount))
+            // The IPsec keyfile (`ipsec-key-file` in cilium-config, #44).
+            .chain(ipsec(cfg).then(|| mount_ro(IPSEC_VOLUME, crate::ipsec::MOUNT_PATH)))
+            .collect(),
+        ),
         ..Default::default()
     }
 }
@@ -190,7 +203,11 @@ fn agent_env(cfg: &EffectiveConfig) -> Vec<EnvVar> {
         // network exists — see the module comment.
         env("KUBERNETES_SERVICE_HOST", &cfg.k8s_service_host),
         env("KUBERNETES_SERVICE_PORT", &cfg.k8s_service_port.to_string()),
-        env_config("CILIUM_CLUSTERMESH_CONFIG", "clustermesh-config", CONFIG_MAP),
+        env_config(
+            "CILIUM_CLUSTERMESH_CONFIG",
+            "clustermesh-config",
+            CONFIG_MAP,
+        ),
         env("GOMEMLIMIT", "1GiB"),
     ]
 }
@@ -235,7 +252,10 @@ fn init_containers(cfg: &EffectiveConfig) -> Vec<Container> {
                 "rm /hostbin/cilium-mount"
             )
             .to_string()]),
-            volume_mounts: Some(vec![mount("hostproc", "/hostproc"), mount("cni-path", "/hostbin")]),
+            volume_mounts: Some(vec![
+                mount("hostproc", "/hostproc"),
+                mount("cni-path", "/hostbin"),
+            ]),
             security_context: Some(caps(NSENTER_CAPS)),
             termination_message_policy: Some("FallbackToLogsOnError".to_string()),
             ..Default::default()
@@ -252,7 +272,10 @@ fn init_containers(cfg: &EffectiveConfig) -> Vec<Container> {
                 "rm /hostbin/cilium-sysctlfix"
             )
             .to_string()]),
-            volume_mounts: Some(vec![mount("hostproc", "/hostproc"), mount("cni-path", "/hostbin")]),
+            volume_mounts: Some(vec![
+                mount("hostproc", "/hostproc"),
+                mount("cni-path", "/hostbin"),
+            ]),
             security_context: Some(caps(NSENTER_CAPS)),
             termination_message_policy: Some("FallbackToLogsOnError".to_string()),
             ..Default::default()
@@ -261,7 +284,11 @@ fn init_containers(cfg: &EffectiveConfig) -> Vec<Container> {
             name: "mount-bpf-fs".to_string(),
             image: Some(image.clone()),
             image_pull_policy: Some("IfNotPresent".to_string()),
-            command: Some(vec!["/bin/bash".to_string(), "-c".to_string(), "--".to_string()]),
+            command: Some(vec![
+                "/bin/bash".to_string(),
+                "-c".to_string(),
+                "--".to_string(),
+            ]),
             args: Some(vec![
                 "mount | grep \"/sys/fs/bpf type bpf\" || mount -t bpf bpf /sys/fs/bpf".to_string(),
             ]),
@@ -280,14 +307,23 @@ fn init_containers(cfg: &EffectiveConfig) -> Vec<Container> {
             env: Some(vec![
                 env_config("CILIUM_ALL_STATE", "clean-cilium-state", CONFIG_MAP),
                 env_config("CILIUM_BPF_STATE", "clean-cilium-bpf-state", CONFIG_MAP),
-                env_config("WRITE_CNI_CONF_WHEN_READY", "write-cni-conf-when-ready", CONFIG_MAP),
+                env_config(
+                    "WRITE_CNI_CONF_WHEN_READY",
+                    "write-cni-conf-when-ready",
+                    CONFIG_MAP,
+                ),
             ]),
             volume_mounts: Some(vec![
                 mount_bidirectional("bpf-maps", "/sys/fs/bpf"),
                 mount("cilium-cgroup", "/run/cilium/cgroupv2"),
                 mount("cilium-run", "/var/run/cilium"),
             ]),
-            security_context: Some(caps(&["NET_ADMIN", "SYS_MODULE", "SYS_ADMIN", "SYS_RESOURCE"])),
+            security_context: Some(caps(&[
+                "NET_ADMIN",
+                "SYS_MODULE",
+                "SYS_ADMIN",
+                "SYS_RESOURCE",
+            ])),
             termination_message_policy: Some("FallbackToLogsOnError".to_string()),
             ..Default::default()
         },
@@ -353,7 +389,11 @@ mod tests {
         let selector = spec.selector.match_labels.unwrap();
         let labels = spec.template.metadata.unwrap().labels.unwrap();
         for (k, v) in &selector {
-            assert_eq!(labels.get(k), Some(v), "pod template must match selector on {k}");
+            assert_eq!(
+                labels.get(k),
+                Some(v),
+                "pod template must match selector on {k}"
+            );
         }
     }
 
@@ -369,15 +409,25 @@ mod tests {
         let ds = ds(&cfg_for(Mode::Overlay));
         let spec = ds.spec.unwrap();
         let pod = spec.template.spec.unwrap();
-        for c in pod.containers.iter().chain(pod.init_containers.as_ref().unwrap()) {
+        for c in pod
+            .containers
+            .iter()
+            .chain(pod.init_containers.as_ref().unwrap())
+        {
             // Only the containers that talk to the apiserver need it.
             if c.name != "cilium-agent" && c.name != "config" {
                 continue;
             }
             let env = c.env.as_ref().unwrap();
-            let host = env.iter().find(|e| e.name == "KUBERNETES_SERVICE_HOST").unwrap();
+            let host = env
+                .iter()
+                .find(|e| e.name == "KUBERNETES_SERVICE_HOST")
+                .unwrap();
             assert_eq!(host.value.as_deref(), Some("192.168.8.98"));
-            let port = env.iter().find(|e| e.name == "KUBERNETES_SERVICE_PORT").unwrap();
+            let port = env
+                .iter()
+                .find(|e| e.name == "KUBERNETES_SERVICE_PORT")
+                .unwrap();
             assert_eq!(port.value.as_deref(), Some("6443"));
         }
     }
@@ -387,7 +437,10 @@ mod tests {
         let ds = ds(&cfg_for(Mode::Overlay));
         let pod = ds.spec.unwrap().template.spec.unwrap();
         let agent = &pod.containers[0];
-        let startup = agent.startup_probe.as_ref().expect("startupProbe is required");
+        let startup = agent
+            .startup_probe
+            .as_ref()
+            .expect("startupProbe is required");
         let budget = startup.failure_threshold.unwrap() * startup.period_seconds.unwrap();
         assert!(budget >= 60, "first-boot budget is only {budget}s");
         assert!(agent.liveness_probe.is_some());
@@ -445,13 +498,19 @@ mod tests {
     fn every_container_states_its_privileges_explicitly() {
         let ds = ds(&cfg_for(Mode::Overlay));
         let pod = ds.spec.unwrap().template.spec.unwrap();
-        for c in pod.containers.iter().chain(pod.init_containers.as_ref().unwrap()) {
+        for c in pod
+            .containers
+            .iter()
+            .chain(pod.init_containers.as_ref().unwrap())
+        {
             let sc = c
                 .security_context
                 .as_ref()
                 .unwrap_or_else(|| panic!("{} has no securityContext", c.name));
             assert!(
-                sc.privileged == Some(true) || sc.capabilities.is_some() || sc.se_linux_options.is_some(),
+                sc.privileged == Some(true)
+                    || sc.capabilities.is_some()
+                    || sc.se_linux_options.is_some(),
                 "{} has an empty securityContext",
                 c.name
             );
@@ -472,7 +531,12 @@ mod tests {
                 .clone()
                 .unwrap()
         };
-        let added = |name: &str| find(name).capabilities.and_then(|c| c.add).unwrap_or_default();
+        let added = |name: &str| {
+            find(name)
+                .capabilities
+                .and_then(|c| c.add)
+                .unwrap_or_default()
+        };
 
         // config only talks to the apiserver: one capability, and no SELinux
         // label because it touches no host path.
@@ -494,12 +558,21 @@ mod tests {
             "install-cni-binaries",
             "cilium-agent",
         ] {
-            assert_ne!(find(name).privileged, Some(true), "{name} should not be privileged");
+            assert_ne!(
+                find(name).privileged,
+                Some(true),
+                "{name} should not be privileged"
+            );
         }
 
         // Anything writing host paths needs the spc_t label under enforcing
         // SELinux (rustkube-node#26).
-        for name in ["mount-cgroup", "clean-cilium-state", "install-cni-binaries", "cilium-agent"] {
+        for name in [
+            "mount-cgroup",
+            "clean-cilium-state",
+            "install-cni-binaries",
+            "cilium-agent",
+        ] {
             assert_eq!(
                 find(name).se_linux_options.unwrap().type_.as_deref(),
                 Some("spc_t"),
@@ -516,7 +589,11 @@ mod tests {
             let ds = ds(&cfg);
             let pod = ds.spec.unwrap().template.spec.unwrap();
             let declared: Vec<_> = pod.volumes.unwrap().into_iter().map(|v| v.name).collect();
-            for c in pod.containers.iter().chain(pod.init_containers.as_ref().unwrap()) {
+            for c in pod
+                .containers
+                .iter()
+                .chain(pod.init_containers.as_ref().unwrap())
+            {
                 for m in c.volume_mounts.iter().flatten() {
                     assert!(
                         declared.contains(&m.name),
@@ -534,8 +611,16 @@ mod tests {
         let mut cfg = cfg_for(Mode::Overlay);
         cfg.encryption = crate::crd::EncryptionType::Ipsec;
         let pod = ds(&cfg).spec.unwrap().template.spec.unwrap();
-        let vol = pod.volumes.unwrap().into_iter().find(|v| v.name == IPSEC_VOLUME).unwrap();
-        assert_eq!(vol.secret.unwrap().secret_name.as_deref(), Some("cilium-ipsec-keys"));
+        let vol = pod
+            .volumes
+            .unwrap()
+            .into_iter()
+            .find(|v| v.name == IPSEC_VOLUME)
+            .unwrap();
+        assert_eq!(
+            vol.secret.unwrap().secret_name.as_deref(),
+            Some("cilium-ipsec-keys")
+        );
         let m = pod.containers[0]
             .volume_mounts
             .iter()
@@ -547,8 +632,17 @@ mod tests {
         assert_eq!(m.read_only, Some(true));
 
         // Without ipsec there is no Secret to wait for.
-        let plain = ds(&cfg_for(Mode::Encrypted)).spec.unwrap().template.spec.unwrap();
-        assert!(!plain.volumes.unwrap().iter().any(|v| v.name == IPSEC_VOLUME));
+        let plain = ds(&cfg_for(Mode::Encrypted))
+            .spec
+            .unwrap()
+            .template
+            .spec
+            .unwrap();
+        assert!(!plain
+            .volumes
+            .unwrap()
+            .iter()
+            .any(|v| v.name == IPSEC_VOLUME));
     }
 
     #[test]
@@ -559,7 +653,11 @@ mod tests {
 
         let before = ds(&base).spec.unwrap().template.spec.unwrap();
         let after = ds(&bumped).spec.unwrap().template.spec.unwrap();
-        for c in after.containers.iter().chain(after.init_containers.as_ref().unwrap()) {
+        for c in after
+            .containers
+            .iter()
+            .chain(after.init_containers.as_ref().unwrap())
+        {
             assert_eq!(c.image.as_deref(), Some("quay.io/cilium/cilium@sha256:00"));
         }
         assert_ne!(before.containers[0].image, after.containers[0].image);

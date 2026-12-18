@@ -2,10 +2,10 @@
 //! keep the workload renders readable — every one is a plain struct literal.
 
 use k8s_openapi::api::core::v1::{
-    AppArmorProfile, Capabilities, ConfigMapKeySelector, ConfigMapVolumeSource,
-    ContainerPort, EmptyDirVolumeSource, EnvVar, EnvVarSource, HTTPGetAction,
-    HostPathVolumeSource, ObjectFieldSelector, PodSecurityContext, Probe, SELinuxOptions,
-    SeccompProfile, SecretVolumeSource, SecurityContext, Toleration, Volume, VolumeMount,
+    AppArmorProfile, Capabilities, ConfigMapKeySelector, ConfigMapVolumeSource, ContainerPort,
+    EmptyDirVolumeSource, EnvVar, EnvVarSource, HTTPGetAction, HostPathVolumeSource,
+    ObjectFieldSelector, PodSecurityContext, Probe, SELinuxOptions, SeccompProfile,
+    SecretVolumeSource, SecurityContext, Toleration, Volume, VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 
@@ -58,7 +58,10 @@ pub fn mount(name: &str, path: &str) -> VolumeMount {
 }
 
 pub fn mount_ro(name: &str, path: &str) -> VolumeMount {
-    VolumeMount { read_only: Some(true), ..mount(name, path) }
+    VolumeMount {
+        read_only: Some(true),
+        ..mount(name, path)
+    }
 }
 
 /// A mount whose sub-mounts propagate both ways — needed wherever the container
@@ -135,7 +138,10 @@ pub fn secret_volume(name: &str, secret: &str) -> Volume {
 /// Fully privileged. Only `mount-bpf-fs` needs this; everything else uses an
 /// explicit capability set via [`caps`].
 pub fn privileged() -> SecurityContext {
-    SecurityContext { privileged: Some(true), ..Default::default() }
+    SecurityContext {
+        privileged: Some(true),
+        ..Default::default()
+    }
 }
 
 /// Drop every capability, then add back exactly the listed ones, with the
@@ -216,7 +222,10 @@ pub fn health_probe(port: i32, path: &str) -> Probe {
 /// Tolerate everything: the CNI has to run before a node can become Ready, so
 /// no taint may keep it off.
 pub fn tolerate_all() -> Vec<Toleration> {
-    vec![Toleration { operator: Some("Exists".to_string()), ..Default::default() }]
+    vec![Toleration {
+        operator: Some("Exists".to_string()),
+        ..Default::default()
+    }]
 }
 
 /// Pod-template annotation carrying [`config_hash`] of the ConfigMap the pods
@@ -261,7 +270,10 @@ mod hash_tests {
     use std::collections::BTreeMap;
 
     fn m(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     /// Pinned values: the hash is part of every golden, so it must not move
@@ -275,10 +287,19 @@ mod hash_tests {
     #[test]
     fn any_key_or_value_change_moves_the_hash() {
         let base = config_hash(&m(&[("mtu", "1450"), ("debug", "false")]));
-        assert_ne!(base, config_hash(&m(&[("mtu", "1500"), ("debug", "false")])));
+        assert_ne!(
+            base,
+            config_hash(&m(&[("mtu", "1500"), ("debug", "false")]))
+        );
         assert_ne!(base, config_hash(&m(&[("mtu", "1450")])));
-        assert_ne!(base, config_hash(&m(&[("mtu", "1450"), ("debug", "false"), ("x", "")])));
+        assert_ne!(
+            base,
+            config_hash(&m(&[("mtu", "1450"), ("debug", "false"), ("x", "")]))
+        );
         // Length prefixes: moving a boundary between key and value is a change.
-        assert_ne!(config_hash(&m(&[("ab", "c")])), config_hash(&m(&[("a", "bc")])));
+        assert_ne!(
+            config_hash(&m(&[("ab", "c")])),
+            config_hash(&m(&[("a", "bc")]))
+        );
     }
 }

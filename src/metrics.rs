@@ -93,7 +93,11 @@ impl Metrics {
     /// The `/metrics` body, Prometheus text exposition format 0.0.4.
     pub fn render(&self) -> String {
         let successes = self.successes.load(Ordering::Relaxed);
-        let failures: Vec<u64> = self.failures.iter().map(|f| f.load(Ordering::Relaxed)).collect();
+        let failures: Vec<u64> = self
+            .failures
+            .iter()
+            .map(|f| f.load(Ordering::Relaxed))
+            .collect();
         let failed: u64 = failures.iter().sum();
 
         let mut out = String::new();
@@ -104,16 +108,27 @@ impl Metrics {
             env!("CARGO_PKG_VERSION")
         ));
 
-        out.push_str("# HELP network_operator_ready 1 once the CRD is registered and the controller runs.\n");
+        out.push_str(
+            "# HELP network_operator_ready 1 once the CRD is registered and the controller runs.\n",
+        );
         out.push_str("# TYPE network_operator_ready gauge\n");
-        out.push_str(&format!("network_operator_ready {}\n", u8::from(self.is_ready())));
+        out.push_str(&format!(
+            "network_operator_ready {}\n",
+            u8::from(self.is_ready())
+        ));
 
         out.push_str("# HELP network_operator_reconciles_total Reconcile passes, by result.\n");
         out.push_str("# TYPE network_operator_reconciles_total counter\n");
-        out.push_str(&format!("network_operator_reconciles_total{{result=\"success\"}} {successes}\n"));
-        out.push_str(&format!("network_operator_reconciles_total{{result=\"error\"}} {failed}\n"));
+        out.push_str(&format!(
+            "network_operator_reconciles_total{{result=\"success\"}} {successes}\n"
+        ));
+        out.push_str(&format!(
+            "network_operator_reconciles_total{{result=\"error\"}} {failed}\n"
+        ));
 
-        out.push_str("# HELP network_operator_reconcile_errors_total Failed reconcile passes, by reason.\n");
+        out.push_str(
+            "# HELP network_operator_reconcile_errors_total Failed reconcile passes, by reason.\n",
+        );
         out.push_str("# TYPE network_operator_reconcile_errors_total counter\n");
         for (reason, n) in FailureReason::ALL.iter().zip(&failures) {
             out.push_str(&format!(
@@ -129,7 +144,9 @@ impl Metrics {
             self.last_success.load(Ordering::Relaxed)
         ));
 
-        out.push_str("# HELP network_operator_last_reconcile_duration_seconds Duration of the last pass.\n");
+        out.push_str(
+            "# HELP network_operator_last_reconcile_duration_seconds Duration of the last pass.\n",
+        );
         out.push_str("# TYPE network_operator_last_reconcile_duration_seconds gauge\n");
         out.push_str(&format!(
             "network_operator_last_reconcile_duration_seconds {:.6}\n",
@@ -222,7 +239,11 @@ async fn handle(mut stream: tokio::net::TcpStream, metrics: &Metrics) -> std::io
     let head = String::from_utf8_lossy(&buf);
     let request_line = head.lines().next().unwrap_or("");
     let resp = respond(request_line, metrics);
-    let body = if request_line.starts_with("HEAD ") { "" } else { resp.body.as_str() };
+    let body = if request_line.starts_with("HEAD ") {
+        ""
+    } else {
+        resp.body.as_str()
+    };
     let out = format!(
         "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         resp.status,
@@ -248,7 +269,10 @@ mod tests {
     #[test]
     fn readyz_follows_ready() {
         let m = Metrics::default();
-        assert_eq!(respond("GET /readyz HTTP/1.1", &m).status, "503 Service Unavailable");
+        assert_eq!(
+            respond("GET /readyz HTTP/1.1", &m).status,
+            "503 Service Unavailable"
+        );
         m.set_ready();
         assert_eq!(respond("GET /readyz HTTP/1.1", &m).status, "200 OK");
     }
@@ -257,7 +281,10 @@ mod tests {
     fn unknown_path_and_method() {
         let m = Metrics::default();
         assert_eq!(respond("GET /nope HTTP/1.1", &m).status, "404 Not Found");
-        assert_eq!(respond("POST /metrics HTTP/1.1", &m).status, "405 Method Not Allowed");
+        assert_eq!(
+            respond("POST /metrics HTTP/1.1", &m).status,
+            "405 Method Not Allowed"
+        );
         assert_eq!(respond("", &m).status, "405 Method Not Allowed");
     }
 
@@ -287,7 +314,10 @@ mod tests {
             "network_operator_last_reconcile_duration_seconds 0.002000",
             "network_operator_ready 0",
         ] {
-            assert!(body.lines().any(|l| l == line), "missing {line:?} in:\n{body}");
+            assert!(
+                body.lines().any(|l| l == line),
+                "missing {line:?} in:\n{body}"
+            );
         }
         assert!(body.contains(&format!(
             "network_operator_build_info{{version=\"{}\"}} 1",
@@ -315,14 +345,22 @@ mod tests {
         let m = Metrics::new();
         m.set_ready();
         let addr = serve("127.0.0.1:0".parse().unwrap(), m).await.unwrap();
-        for (path, want) in [("/healthz", "200 OK"), ("/readyz", "200 OK"), ("/metrics", "200 OK"), ("/x", "404 Not Found")] {
+        for (path, want) in [
+            ("/healthz", "200 OK"),
+            ("/readyz", "200 OK"),
+            ("/metrics", "200 OK"),
+            ("/x", "404 Not Found"),
+        ] {
             let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
             s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes())
                 .await
                 .unwrap();
             let mut resp = String::new();
             s.read_to_string(&mut resp).await.unwrap();
-            assert!(resp.starts_with(&format!("HTTP/1.1 {want}\r\n")), "{path}: {resp}");
+            assert!(
+                resp.starts_with(&format!("HTTP/1.1 {want}\r\n")),
+                "{path}: {resp}"
+            );
             if path == "/metrics" {
                 assert!(resp.contains("network_operator_ready 1"));
             }

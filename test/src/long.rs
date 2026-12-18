@@ -76,7 +76,10 @@ pub async fn run(env: &Env, r: &mut Report) {
         let (w, problems) = wave(env, &ctx, n, sizes[(n - 1) % sizes.len()]).await;
         last = t.elapsed();
         let o = if problems.is_empty() {
-            Outcome::Pass(format!("{} pods ready in {} ms, all reached, drained in {} ms", w.pods, w.ramp_ms, w.drain_ms))
+            Outcome::Pass(format!(
+                "{} pods ready in {} ms, all reached, drained in {} ms",
+                w.pods, w.ramp_ms, w.drain_ms
+            ))
         } else {
             Outcome::Fail(problems.join("; "))
         };
@@ -85,16 +88,27 @@ pub async fn run(env: &Env, r: &mut Report) {
     }
 
     let o = match waves.len() {
-        0 => Outcome::Infra(format!("no wave fit in the {} s window", env.timeout.as_secs())),
+        0 => Outcome::Infra(format!(
+            "no wave fit in the {} s window",
+            env.timeout.as_secs()
+        )),
         _ => match trend::regression(&waves) {
             Ok(s) => Outcome::Pass(s),
             Err((n, why)) => Outcome::Fail(format!("first regression at wave {n}: {why}")),
         },
     };
     r.record("trend", o, 0, None);
-    r.record("vm-waves", Outcome::Skip("network-operator's workload is pod networking; VM waves are stormvm's suite".into()), 0, None);
+    r.record(
+        "vm-waves",
+        Outcome::Skip(
+            "network-operator's workload is pod networking; VM waves are stormvm's suite".into(),
+        ),
+        0,
+        None,
+    );
     status(&ctx, "network-status-end", r).await;
-    r.run("cleanup", ctx.cleanup(Duration::from_secs(120))).await;
+    r.run("cleanup", ctx.cleanup(Duration::from_secs(120)))
+        .await;
 }
 
 async fn status(ctx: &Ctx, name: &str, r: &mut Report) {
@@ -111,26 +125,63 @@ async fn status(ctx: &Ctx, name: &str, r: &mut Report) {
 async fn capacity(ctx: &Ctx) -> (usize, Outcome) {
     let nodes = match ctx.api.list("/api/v1/nodes").await {
         Ok(Some(n)) => n,
-        Ok(None) => return (FALLBACK_PODS, Outcome::Infra(format!("nodes not served; waves of {FALLBACK_PODS}"))),
-        Err(e) => return (FALLBACK_PODS, Outcome::Infra(format!("{}; waves of {FALLBACK_PODS} pods instead", e.msg()))),
+        Ok(None) => {
+            return (
+                FALLBACK_PODS,
+                Outcome::Infra(format!("nodes not served; waves of {FALLBACK_PODS}")),
+            )
+        }
+        Err(e) => {
+            return (
+                FALLBACK_PODS,
+                Outcome::Infra(format!(
+                    "{}; waves of {FALLBACK_PODS} pods instead",
+                    e.msg()
+                )),
+            )
+        }
     };
     let names = schedulable(&nodes);
     let pods: usize = nodes
         .iter()
-        .filter(|n| n["metadata"]["name"].as_str().is_some_and(|m| names.iter().any(|x| x == m)))
-        .filter_map(|n| n["status"]["allocatable"]["pods"].as_str().and_then(|p| p.parse::<usize>().ok()))
+        .filter(|n| {
+            n["metadata"]["name"]
+                .as_str()
+                .is_some_and(|m| names.iter().any(|x| x == m))
+        })
+        .filter_map(|n| {
+            n["status"]["allocatable"]["pods"]
+                .as_str()
+                .and_then(|p| p.parse::<usize>().ok())
+        })
         .sum();
     if pods == 0 {
-        return (FALLBACK_PODS, Outcome::Fail(format!("{} schedulable nodes report no allocatable pods", names.len())));
+        return (
+            FALLBACK_PODS,
+            Outcome::Fail(format!(
+                "{} schedulable nodes report no allocatable pods",
+                names.len()
+            )),
+        );
     }
     let target = (pods / 2).clamp(GROUP, MAX_PODS);
-    (target, Outcome::Pass(format!("{} schedulable nodes, {pods} allocatable pods: waves up to {target} pods", names.len())))
+    (
+        target,
+        Outcome::Pass(format!(
+            "{} schedulable nodes, {pods} allocatable pods: waves up to {target} pods",
+            names.len()
+        )),
+    )
 }
 
 /// One wave. Returns its numbers and what went wrong in it.
 async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>) {
     let api = &ctx.api;
-    let mut w = Wave { n, pods: size, ..Default::default() };
+    let mut w = Wave {
+        n,
+        pods: size,
+        ..Default::default()
+    };
     let mut problems = Vec::new();
     let groups = size / GROUP;
     let app = |g: usize| format!("w{n}g{g}");
@@ -138,8 +189,21 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
     // Ramp.
     let t0 = Instant::now();
     for g in 0..groups {
-        let d = objects::deployment(&api.ns, &api.run, &env.name(&app(g)), &app(g), &ctx.me.image, GROUP as u32);
-        let s = objects::service(&api.ns, &api.run, &env.name(&format!("s-{}", app(g))), &app(g), "ClusterIP");
+        let d = objects::deployment(
+            &api.ns,
+            &api.run,
+            &env.name(&app(g)),
+            &app(g),
+            &ctx.me.image,
+            GROUP as u32,
+        );
+        let s = objects::service(
+            &api.ns,
+            &api.run,
+            &env.name(&format!("s-{}", app(g))),
+            &app(g),
+            "ClusterIP",
+        );
         for (coll, obj) in [(api.deployments(), d), (api.services(), s)] {
             if let Err(e) = api.create(&coll, &obj).await {
                 problems.push(e.msg());
@@ -155,7 +219,9 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
                 ips.clear();
                 for p in &pods {
                     if let (Some(name), Some(ip)) = (p["metadata"]["name"].as_str(), ready_ip(p)) {
-                        ready_at.entry(name.to_string()).or_insert(t0.elapsed().as_millis() as u64);
+                        ready_at
+                            .entry(name.to_string())
+                            .or_insert(t0.elapsed().as_millis() as u64);
                         ips.insert(name.to_string(), ip);
                     }
                 }
@@ -170,38 +236,79 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
     w.ramp_ms = t0.elapsed().as_millis() as u64;
     w.ready_p95_ms = p95(&ready_at.values().copied().collect::<Vec<_>>());
     if ips.len() < size {
-        problems.push(format!("{} of {size} pods ready after {} s", ips.len(), w.ramp_ms / 1000));
+        problems.push(format!(
+            "{} of {size} pods ready after {} s",
+            ips.len(),
+            w.ramp_ms / 1000
+        ));
     }
     let cidrs = ctx.pod_cidrs();
-    let outside: Vec<&String> = ips.values().filter(|ip| network::within(&cidrs, ip) == Some(false)).collect();
+    let outside: Vec<&String> = ips
+        .values()
+        .filter(|ip| network::within(&cidrs, ip) == Some(false))
+        .collect();
     if !outside.is_empty() {
-        problems.push(format!("{} pods outside the pod network {cidrs:?}, e.g. {}", outside.len(), outside[0]));
+        problems.push(format!(
+            "{} pods outside the pod network {cidrs:?}, e.g. {}",
+            outside.len(),
+            outside[0]
+        ));
     }
 
     // Exercise: every pod, every Service; lose one pod per group; Services again.
     let svc_ips = service_ips(ctx, n, groups, env).await;
     let mut targets: Vec<(String, u16)> = ips.values().map(|ip| (ip.clone(), POD_PORT)).collect();
-    targets.extend(svc_ips.iter().flat_map(|ip| std::iter::repeat_n((ip.clone(), SVC_PORT), 3)));
+    targets.extend(
+        svc_ips
+            .iter()
+            .flat_map(|ip| std::iter::repeat_n((ip.clone(), SVC_PORT), 3)),
+    );
     let (lat, fails) = probe_all(&targets).await;
     w.reach_p95_ms = p95(&lat);
     w.reach_fail = fails.len();
     if !fails.is_empty() {
-        problems.push(format!("{} of {} probes unanswered, e.g. {}", fails.len(), targets.len(), fails[0]));
+        problems.push(format!(
+            "{} of {} probes unanswered, e.g. {}",
+            fails.len(),
+            targets.len(),
+            fails[0]
+        ));
     }
-    let victims: Vec<String> = (0..groups).filter_map(|g| ips.keys().find(|k| k.contains(&format!("-{}-", app(g)))).cloned()).collect();
+    let victims: Vec<String> = (0..groups)
+        .filter_map(|g| {
+            ips.keys()
+                .find(|k| k.contains(&format!("-{}-", app(g))))
+                .cloned()
+        })
+        .collect();
     for v in &victims {
         if let Err(e) = api.delete(&format!("{}/{v}", api.pods())).await {
             problems.push(e.msg());
         }
     }
-    let back_end = Instant::now() + Duration::from_secs(300).min(env.remaining().saturating_sub(DRAIN_LIMIT));
+    let back_end =
+        Instant::now() + Duration::from_secs(300).min(env.remaining().saturating_sub(DRAIN_LIMIT));
     loop {
-        let ready = api.workload_pods(None).await.map(|p| p.iter().filter(|p| ready_ip(p).is_some() && !victims.iter().any(|v| p["metadata"]["name"] == *v)).count()).unwrap_or(0);
+        let ready = api
+            .workload_pods(None)
+            .await
+            .map(|p| {
+                p.iter()
+                    .filter(|p| {
+                        ready_ip(p).is_some()
+                            && !victims.iter().any(|v| p["metadata"]["name"] == *v)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
         if ready >= size {
             break;
         }
         if Instant::now() >= back_end {
-            problems.push(format!("after losing {} pods, {ready} of {size} ready again", victims.len()));
+            problems.push(format!(
+                "after losing {} pods, {ready} of {size} ready again",
+                victims.len()
+            ));
             break;
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -209,7 +316,12 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
     let again: Vec<(String, u16)> = svc_ips.iter().map(|ip| (ip.clone(), SVC_PORT)).collect();
     let (_, fails) = probe_all(&again).await;
     if !fails.is_empty() {
-        problems.push(format!("after losing a backend each, {} of {} Services unanswered, e.g. {}", fails.len(), again.len(), fails[0]));
+        problems.push(format!(
+            "after losing a backend each, {} of {} Services unanswered, e.g. {}",
+            fails.len(),
+            again.len(),
+            fails[0]
+        ));
     }
     let found = network::find(api).await;
     if let Some(c) = found.cluster() {
@@ -225,8 +337,18 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
     }
     let drain_end = Instant::now() + DRAIN_LIMIT;
     loop {
-        let objects: usize = api.leftovers().await.map(|l| l.iter().map(|(_, n)| n).sum()).unwrap_or(usize::MAX);
-        let endpoints = api.endpoints_besides(&ctx.me.pod).await.ok().flatten().map(|e| e.len()).unwrap_or(0);
+        let objects: usize = api
+            .leftovers()
+            .await
+            .map(|l| l.iter().map(|(_, n)| n).sum())
+            .unwrap_or(usize::MAX);
+        let endpoints = api
+            .endpoints_besides(&ctx.me.pod)
+            .await
+            .ok()
+            .flatten()
+            .map(|e| e.len())
+            .unwrap_or(0);
         w.residue = objects.saturating_add(endpoints);
         if w.residue == 0 || Instant::now() >= drain_end {
             break;
@@ -237,7 +359,11 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
     }
     w.drain_ms = t.elapsed().as_millis() as u64;
     if w.residue > 0 {
-        problems.push(format!("{} objects/endpoints still there {} s after draining", w.residue, DRAIN_LIMIT.as_secs()));
+        problems.push(format!(
+            "{} objects/endpoints still there {} s after draining",
+            w.residue,
+            DRAIN_LIMIT.as_secs()
+        ));
     }
     (w, problems)
 }
@@ -245,9 +371,16 @@ async fn wave(env: &Env, ctx: &Ctx, n: usize, size: usize) -> (Wave, Vec<String>
 async fn service_ips(ctx: &Ctx, n: usize, groups: usize, env: &Env) -> Vec<String> {
     let mut out = Vec::new();
     for g in 0..groups {
-        let path = format!("{}/{}", ctx.api.services(), env.name(&format!("s-w{n}g{g}")));
+        let path = format!(
+            "{}/{}",
+            ctx.api.services(),
+            env.name(&format!("s-w{n}g{g}"))
+        );
         if let Ok(Some(s)) = ctx.api.get(&path).await {
-            if let Some(ip) = s["spec"]["clusterIP"].as_str().filter(|i| !i.is_empty() && *i != "None") {
+            if let Some(ip) = s["spec"]["clusterIP"]
+                .as_str()
+                .filter(|i| !i.is_empty() && *i != "None")
+            {
                 out.push(ip.to_string());
             }
         }
@@ -265,7 +398,9 @@ async fn probe_all(targets: &[(String, u16)]) -> (Vec<u64>, Vec<String>) {
         set.spawn(async move {
             let _permit = sem.acquire_owned().await;
             let a = workload::addr(&ip, port)?;
-            workload::probe(a, Duration::from_secs(3)).await.map(|(_, d)| d.as_millis() as u64)
+            workload::probe(a, Duration::from_secs(3))
+                .await
+                .map(|(_, d)| d.as_millis() as u64)
         });
     }
     let (mut lat, mut fails) = (Vec::new(), Vec::new());

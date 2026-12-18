@@ -11,7 +11,9 @@ use k8s_openapi::api::rbac::v1::{
 
 use crate::modes::{EffectiveConfig, NAMESPACE};
 
-use super::{cluster_meta, meta, meta_in, typed, Rendered, AGENT_SA, OPERATOR_SA, SECRETS_NAMESPACE};
+use super::{
+    cluster_meta, meta, meta_in, typed, Rendered, AGENT_SA, OPERATOR_SA, SECRETS_NAMESPACE,
+};
 
 /// Namespaced Role letting the agent read `cilium-config`.
 ///
@@ -44,34 +46,68 @@ pub fn render(cfg: &EffectiveConfig) -> Vec<Rendered> {
         typed(binding(cfg, OPERATOR_SA)),
         typed(config_agent_role(cfg)),
         typed(config_agent_role_binding(cfg)),
-        typed(role(cfg, SECRETS_NAMESPACE, AGENT_TLS_ROLE, vec![rule(&[""], &["secrets"], &["get", "list", "watch"])])),
+        typed(role(
+            cfg,
+            SECRETS_NAMESPACE,
+            AGENT_TLS_ROLE,
+            vec![rule(&[""], &["secrets"], &["get", "list", "watch"])],
+        )),
         typed(role(
             cfg,
             SECRETS_NAMESPACE,
             OPERATOR_TLS_ROLE,
-            vec![rule(&[""], &["secrets"], &["create", "delete", "update", "patch"])],
+            vec![rule(
+                &[""],
+                &["secrets"],
+                &["create", "delete", "update", "patch"],
+            )],
         )),
         typed(role(
             cfg,
             NAMESPACE,
             OPERATOR_ZTUNNEL_ROLE,
             vec![
-                rule(&["apps"], &["daemonsets"], &["create", "delete", "get", "list", "watch"]),
+                rule(
+                    &["apps"],
+                    &["daemonsets"],
+                    &["create", "delete", "get", "list", "watch"],
+                ),
                 rule(&[""], &["serviceaccounts"], &["get", "list", "watch"]),
             ],
         )),
-        typed(role_binding(cfg, SECRETS_NAMESPACE, AGENT_TLS_ROLE, AGENT_SA)),
-        typed(role_binding(cfg, SECRETS_NAMESPACE, OPERATOR_TLS_ROLE, OPERATOR_SA)),
-        typed(role_binding(cfg, NAMESPACE, OPERATOR_ZTUNNEL_ROLE, OPERATOR_SA)),
+        typed(role_binding(
+            cfg,
+            SECRETS_NAMESPACE,
+            AGENT_TLS_ROLE,
+            AGENT_SA,
+        )),
+        typed(role_binding(
+            cfg,
+            SECRETS_NAMESPACE,
+            OPERATOR_TLS_ROLE,
+            OPERATOR_SA,
+        )),
+        typed(role_binding(
+            cfg,
+            NAMESPACE,
+            OPERATOR_ZTUNNEL_ROLE,
+            OPERATOR_SA,
+        )),
     ]
 }
 
 fn secrets_namespace(cfg: &EffectiveConfig) -> Namespace {
-    Namespace { metadata: cluster_meta(cfg, SECRETS_NAMESPACE, &[]), ..Default::default() }
+    Namespace {
+        metadata: cluster_meta(cfg, SECRETS_NAMESPACE, &[]),
+        ..Default::default()
+    }
 }
 
 fn role(cfg: &EffectiveConfig, namespace: &str, name: &str, rules: Vec<PolicyRule>) -> Role {
-    Role { metadata: meta_in(cfg, namespace, name), rules: Some(rules) }
+    Role {
+        metadata: meta_in(cfg, namespace, name),
+        rules: Some(rules),
+    }
 }
 
 /// A RoleBinding named after its Role, granting it to a kube-system SA.
@@ -95,7 +131,11 @@ fn role_binding(cfg: &EffectiveConfig, namespace: &str, role: &str, sa: &str) ->
 fn config_agent_role(cfg: &EffectiveConfig) -> Role {
     Role {
         metadata: meta(cfg, CONFIG_AGENT_ROLE, &[]),
-        rules: Some(vec![rule(&[""], &["configmaps"], &["get", "list", "watch"])]),
+        rules: Some(vec![rule(
+            &[""],
+            &["configmaps"],
+            &["get", "list", "watch"],
+        )]),
     }
 }
 
@@ -117,7 +157,10 @@ fn config_agent_role_binding(cfg: &EffectiveConfig) -> RoleBinding {
 }
 
 fn service_account(cfg: &EffectiveConfig, name: &str) -> ServiceAccount {
-    ServiceAccount { metadata: meta(cfg, name, &[]), ..Default::default() }
+    ServiceAccount {
+        metadata: meta(cfg, name, &[]),
+        ..Default::default()
+    }
 }
 
 fn cluster_role(cfg: &EffectiveConfig, name: &str, rules: Vec<PolicyRule>) -> ClusterRole {
@@ -156,11 +199,23 @@ fn rule(groups: &[&str], resources: &[&str], verbs: &[&str]) -> PolicyRule {
 
 fn agent_rules() -> Vec<PolicyRule> {
     vec![
-        rule(&[""], &["namespaces", "services", "pods", "endpoints", "nodes"], &["get", "list", "watch"]),
-        rule(&[""], &["pods", "pods/finalizers"], &["get", "list", "watch", "update", "delete"]),
+        rule(
+            &[""],
+            &["namespaces", "services", "pods", "endpoints", "nodes"],
+            &["get", "list", "watch"],
+        ),
+        rule(
+            &[""],
+            &["pods", "pods/finalizers"],
+            &["get", "list", "watch", "update", "delete"],
+        ),
         rule(&[""], &["nodes", "nodes/status"], &["patch"]),
         rule(&[""], &["secrets"], &["get", "list", "watch"]),
-        rule(&["discovery.k8s.io"], &["endpointslices"], &["get", "list", "watch"]),
+        rule(
+            &["discovery.k8s.io"],
+            &["endpointslices"],
+            &["get", "list", "watch"],
+        ),
         rule(
             &["networking.k8s.io"],
             &["networkpolicies"],
@@ -191,7 +246,9 @@ fn agent_rules() -> Vec<PolicyRule> {
                 "ciliumenvoyconfigs",
                 "ciliumpodippools",
             ],
-            &["get", "list", "watch", "create", "update", "patch", "delete"],
+            &[
+                "get", "list", "watch", "create", "update", "patch", "delete",
+            ],
         ),
         // Read-only policy/config CRs the agent watches but never writes.
         rule(
@@ -229,15 +286,27 @@ fn agent_rules() -> Vec<PolicyRule> {
 
 fn operator_rules() -> Vec<PolicyRule> {
     vec![
-        rule(&[""], &["pods", "nodes", "namespaces", "services", "endpoints"], &["get", "list", "watch"]),
+        rule(
+            &[""],
+            &["pods", "nodes", "namespaces", "services", "endpoints"],
+            &["get", "list", "watch"],
+        ),
         rule(&[""], &["pods"], &["delete"]),
         rule(&[""], &["nodes", "nodes/status"], &["patch", "update"]),
-        rule(&[""], &["secrets"], &["get", "list", "watch", "create", "update", "delete"]),
+        rule(
+            &[""],
+            &["secrets"],
+            &["get", "list", "watch", "create", "update", "delete"],
+        ),
         rule(&[""], &["events"], &["create", "patch", "update"]),
         // Writes the LB-IPAM-assigned VIP back onto the Service.
         rule(&[""], &["services/status"], &["update", "patch"]),
         rule(&[""], &["configmaps"], &["get", "list", "watch", "patch"]),
-        rule(&["discovery.k8s.io"], &["endpointslices"], &["get", "list", "watch"]),
+        rule(
+            &["discovery.k8s.io"],
+            &["endpointslices"],
+            &["get", "list", "watch"],
+        ),
         rule(
             &["networking.k8s.io"],
             &["networkpolicies", "ingresses", "ingressclasses"],
@@ -323,11 +392,16 @@ mod tests {
         let rules = operator_rules();
         let has = |res: &str, verb: &str| {
             rules.iter().any(|r| {
-                r.resources.as_ref().is_some_and(|rs| rs.contains(&res.to_string()))
+                r.resources
+                    .as_ref()
+                    .is_some_and(|rs| rs.contains(&res.to_string()))
                     && r.verbs.contains(&verb.to_string())
             })
         };
-        assert!(has("services/status", "update"), "LB-IPAM cannot publish the VIP");
+        assert!(
+            has("services/status", "update"),
+            "LB-IPAM cannot publish the VIP"
+        );
         assert!(has("services/status", "patch"));
         assert!(has("configmaps", "get"));
     }
@@ -338,7 +412,10 @@ mod tests {
     fn tls_interception_grants_are_split_and_namespaced() {
         let objs = render(&cfg_for(Mode::Overlay));
         let role = |name: &str| -> Role {
-            let r = objs.iter().find(|r| r.id() == format!("Role/{SECRETS_NAMESPACE}/{name}")).unwrap();
+            let r = objs
+                .iter()
+                .find(|r| r.id() == format!("Role/{SECRETS_NAMESPACE}/{name}"))
+                .unwrap();
             serde_json::from_value(serde_json::to_value(&r.obj).unwrap()).unwrap()
         };
         let agent = role(AGENT_TLS_ROLE).rules.unwrap();
@@ -347,9 +424,17 @@ mod tests {
         assert!(!op[0].verbs.contains(&"get".to_string()));
         assert!(op[0].verbs.contains(&"create".to_string()));
 
-        let rb = role_binding(&cfg_for(Mode::Overlay), SECRETS_NAMESPACE, AGENT_TLS_ROLE, AGENT_SA);
+        let rb = role_binding(
+            &cfg_for(Mode::Overlay),
+            SECRETS_NAMESPACE,
+            AGENT_TLS_ROLE,
+            AGENT_SA,
+        );
         assert_eq!(rb.metadata.namespace.as_deref(), Some(SECRETS_NAMESPACE));
-        assert_eq!(rb.subjects.unwrap()[0].namespace.as_deref(), Some(NAMESPACE));
+        assert_eq!(
+            rb.subjects.unwrap()[0].namespace.as_deref(),
+            Some(NAMESPACE)
+        );
     }
 
     #[test]
@@ -377,7 +462,11 @@ mod tests {
             })
             .expect("agent needs the cilium.io rule");
         for want in ["ciliumloadbalancerippools", "ciliuml2announcementpolicies"] {
-            assert!(cilium.resources.as_ref().unwrap().contains(&want.to_string()));
+            assert!(cilium
+                .resources
+                .as_ref()
+                .unwrap()
+                .contains(&want.to_string()));
         }
     }
 

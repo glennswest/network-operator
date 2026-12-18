@@ -106,7 +106,11 @@ fn every_mode_matches_its_golden_manifest() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let mut stale = Vec::new();
 
-    for name in MODES.iter().map(|(n, _)| *n).chain(["overlay-envoy", "ipsec", "dual-stack"]) {
+    for name in MODES
+        .iter()
+        .map(|(n, _)| *n)
+        .chain(["overlay-envoy", "ipsec", "dual-stack"])
+    {
         let net: Network = serde_yaml::from_str(&manifest(name)).unwrap();
         let rendered = render_to_yaml(&net);
         let path = golden_path(name);
@@ -230,8 +234,14 @@ fn an_image_change_only_moves_image_references() {
     assert_ne!(before, after);
     let moved = before
         .replace(&cfg.agent_image, &format!("quay.io/cilium/cilium@{D}"))
-        .replace(&cfg.operator_image, &format!("quay.io/cilium/operator-generic@{D}"))
-        .replace(&cfg.hubble_relay_image, &format!("quay.io/cilium/hubble-relay@{D}"));
+        .replace(
+            &cfg.operator_image,
+            &format!("quay.io/cilium/operator-generic@{D}"),
+        )
+        .replace(
+            &cfg.hubble_relay_image,
+            &format!("quay.io/cilium/hubble-relay@{D}"),
+        );
     assert_eq!(moved, after);
 }
 
@@ -249,7 +259,10 @@ fn runtime_changeable_fields_do_not_move_object_identities() {
         let mutated = resolve(&spec).unwrap();
         let mutated_ids: Vec<String> = render::render(&mutated).iter().map(|r| r.id()).collect();
 
-        assert_eq!(ids, mutated_ids, "mode {name} ({mode:?}) changed object identities on an mtu change");
+        assert_eq!(
+            ids, mutated_ids,
+            "mode {name} ({mode:?}) changed object identities on an mtu change"
+        );
     }
 }
 
@@ -291,7 +304,10 @@ fn ipsec_only_touches_the_config_and_the_agent() {
     }
     assert_eq!(
         changed,
-        ["ConfigMap/kube-system/cilium-config", "DaemonSet/kube-system/cilium"]
+        [
+            "ConfigMap/kube-system/cilium-config",
+            "DaemonSet/kube-system/cilium"
+        ]
     );
     // The operator reads cilium-config too, so ipsec must roll it.
     assert_eq!(rehashed, ["Deployment/kube-system/cilium-operator"]);

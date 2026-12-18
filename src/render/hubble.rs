@@ -17,7 +17,9 @@ use std::collections::BTreeMap;
 use crate::modes::EffectiveConfig;
 
 use super::util::*;
-use super::{common_labels, meta, typed, Rendered, HUBBLE_RELAY, HUBBLE_RELAY_CONFIG, HUBBLE_RELAY_PORT};
+use super::{
+    common_labels, meta, typed, Rendered, HUBBLE_RELAY, HUBBLE_RELAY_CONFIG, HUBBLE_RELAY_PORT,
+};
 
 /// Pod selector label. Immutable on a Deployment, so it is a constant.
 const APP_LABEL: (&str, &str) = ("k8s-app", "hubble-relay");
@@ -136,7 +138,10 @@ mod tests {
         let ids: Vec<_> = render(&cfg).iter().map(|r| r.id()).collect();
         assert_eq!(
             ids,
-            vec!["ConfigMap/kube-system/hubble-relay-config", "Deployment/kube-system/hubble-relay"]
+            vec![
+                "ConfigMap/kube-system/hubble-relay-config",
+                "Deployment/kube-system/hubble-relay"
+            ]
         );
         cfg.hubble = false;
         assert!(render(&cfg).is_empty());
@@ -162,8 +167,14 @@ mod tests {
             BTreeMap::from([("k8s-app".to_string(), "hubble-relay".to_string())])
         );
         let pod = spec.template.spec.unwrap();
-        assert_eq!(pod.containers[0].image.as_deref(), Some(cfg.hubble_relay_image.as_str()));
+        assert_eq!(
+            pod.containers[0].image.as_deref(),
+            Some(cfg.hubble_relay_image.as_str())
+        );
         assert!(cfg.hubble_relay_image.contains("@sha256:"));
-        assert_eq!(pod.containers[0].args.as_deref(), Some(&["serve".to_string()][..]));
+        assert_eq!(
+            pod.containers[0].args.as_deref(),
+            Some(&["serve".to_string()][..])
+        );
     }
 }

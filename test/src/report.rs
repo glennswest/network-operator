@@ -39,8 +39,19 @@ impl Report {
     pub fn new() -> Report {
         // `/results` is the runner's volume; without it (a hand run) the
         // lines still go to stdout.
-        let file = OpenOptions::new().create(true).append(true).open("/results/results.jsonl").ok();
-        Report { pass: 0, fail: 0, skip: 0, infra: 0, file, outcomes: Vec::new() }
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/results/results.jsonl")
+            .ok();
+        Report {
+            pass: 0,
+            fail: 0,
+            skip: 0,
+            infra: 0,
+            file,
+            outcomes: Vec::new(),
+        }
     }
 
     /// Run one test, timed, and record it. Returns whether it passed.
@@ -98,7 +109,10 @@ impl Report {
     /// an infrastructure one: it is the more useful thing to be told.
     pub fn finish(&mut self) -> i32 {
         let fail = self.fail + self.infra;
-        let s = format!("{{\"summary\": {{\"pass\": {}, \"fail\": {fail}, \"skip\": {}}}}}", self.pass, self.skip);
+        let s = format!(
+            "{{\"summary\": {{\"pass\": {}, \"fail\": {fail}, \"skip\": {}}}}}",
+            self.pass, self.skip
+        );
         self.line(&s);
         match (self.fail, self.infra) {
             (0, 0) => 0,
@@ -118,7 +132,14 @@ mod tests {
     use super::*;
 
     fn report() -> Report {
-        Report { pass: 0, fail: 0, skip: 0, infra: 0, file: None, outcomes: vec![] }
+        Report {
+            pass: 0,
+            fail: 0,
+            skip: 0,
+            infra: 0,
+            file: None,
+            outcomes: vec![],
+        }
     }
 
     #[test]

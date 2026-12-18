@@ -37,7 +37,10 @@ pub fn all(cfg: &EffectiveConfig) -> Vec<Rendered> {
 }
 
 fn selector() -> Option<BTreeMap<String, String>> {
-    Some(BTreeMap::from([("k8s-app".to_string(), "cilium".to_string())]))
+    Some(BTreeMap::from([(
+        "k8s-app".to_string(),
+        "cilium".to_string(),
+    )]))
 }
 
 fn port(name: &str, port: i32, target: IntOrString) -> ServicePort {
@@ -60,7 +63,11 @@ fn families(cfg: &EffectiveConfig) -> (Vec<String>, String) {
             families.push(family.to_string());
         }
     }
-    let policy = if families.len() == 2 { "RequireDualStack" } else { "SingleStack" };
+    let policy = if families.len() == 2 {
+        "RequireDualStack"
+    } else {
+        "SingleStack"
+    };
     (families, policy.to_string())
 }
 
@@ -92,7 +99,11 @@ fn agent_metrics(cfg: &EffectiveConfig) -> Rendered {
         cfg,
         AGENT_SERVICE,
         "cilium",
-        port("envoy-metrics", ENVOY_METRICS_PORT, IntOrString::String("envoy-metrics".into())),
+        port(
+            "envoy-metrics",
+            ENVOY_METRICS_PORT,
+            IntOrString::String("envoy-metrics".into()),
+        ),
         ENVOY_METRICS_PORT,
     )
 }
@@ -102,7 +113,11 @@ fn hubble_metrics(cfg: &EffectiveConfig) -> Rendered {
         cfg,
         HUBBLE_METRICS,
         "hubble",
-        port("hubble-metrics", HUBBLE_METRICS_PORT, IntOrString::String("hubble-metrics".into())),
+        port(
+            "hubble-metrics",
+            HUBBLE_METRICS_PORT,
+            IntOrString::String("hubble-metrics".into()),
+        ),
         HUBBLE_METRICS_PORT,
     )
 }
@@ -118,7 +133,11 @@ fn hubble_peer(cfg: &EffectiveConfig) -> Rendered {
             ip_families: Some(ip_families),
             ip_family_policy: Some(ip_family_policy),
             // Port 80 because TLS is off; the chart uses 443 when it is on.
-            ports: Some(vec![port("peer-service", 80, IntOrString::Int(HUBBLE_PEER_PORT))]),
+            ports: Some(vec![port(
+                "peer-service",
+                80,
+                IntOrString::Int(HUBBLE_PEER_PORT),
+            )]),
             internal_traffic_policy: Some("Local".to_string()),
             ..Default::default()
         }),
@@ -173,8 +192,18 @@ mod tests {
                 let service: Service =
                     serde_json::from_value(serde_json::to_value(&object.obj).unwrap()).unwrap();
                 let spec = service.spec.unwrap();
-                assert_eq!(spec.ip_families.unwrap(), expected_families, "{}", object.id());
-                assert_eq!(spec.ip_family_policy.as_deref(), Some(expected_policy), "{}", object.id());
+                assert_eq!(
+                    spec.ip_families.unwrap(),
+                    expected_families,
+                    "{}",
+                    object.id()
+                );
+                assert_eq!(
+                    spec.ip_family_policy.as_deref(),
+                    Some(expected_policy),
+                    "{}",
+                    object.id()
+                );
             }
         }
     }
@@ -191,8 +220,13 @@ mod tests {
         let ds = super::super::agent::render(&cfg);
         let ds: k8s_openapi::api::apps::v1::DaemonSet =
             serde_json::from_value(serde_json::to_value(&ds.obj).unwrap()).unwrap();
-        let ports = ds.spec.unwrap().template.spec.unwrap().containers[0].ports.clone().unwrap();
-        assert!(!ports.iter().any(|p| p.host_port == Some(ENVOY_METRICS_PORT)));
+        let ports = ds.spec.unwrap().template.spec.unwrap().containers[0]
+            .ports
+            .clone()
+            .unwrap();
+        assert!(!ports
+            .iter()
+            .any(|p| p.host_port == Some(ENVOY_METRICS_PORT)));
     }
 
     /// A named targetPort that no container declares routes nowhere.
@@ -203,10 +237,23 @@ mod tests {
         let ds: k8s_openapi::api::apps::v1::DaemonSet =
             serde_json::from_value(serde_json::to_value(&ds.obj).unwrap()).unwrap();
         let agent = &ds.spec.unwrap().template.spec.unwrap().containers[0];
-        let names: Vec<_> = agent.ports.as_ref().unwrap().iter().filter_map(|p| p.name.clone()).collect();
-        let nums: Vec<_> = agent.ports.as_ref().unwrap().iter().map(|p| p.container_port).collect();
+        let names: Vec<_> = agent
+            .ports
+            .as_ref()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.name.clone())
+            .collect();
+        let nums: Vec<_> = agent
+            .ports
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|p| p.container_port)
+            .collect();
         for r in render(&cfg) {
-            let svc: Service = serde_json::from_value(serde_json::to_value(&r.obj).unwrap()).unwrap();
+            let svc: Service =
+                serde_json::from_value(serde_json::to_value(&r.obj).unwrap()).unwrap();
             for p in svc.spec.unwrap().ports.unwrap() {
                 match p.target_port.unwrap() {
                     IntOrString::String(n) => assert!(names.contains(&n), "{}: {n}", r.id()),

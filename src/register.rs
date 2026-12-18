@@ -66,8 +66,13 @@ pub enum Action {
 /// Decide against the CRD currently on the cluster (`None` = absent).
 /// An unstamped CRD (applied by hand from an older `deploy/crds/`, or by a
 /// pre-#13 operator) is treated as older.
-pub fn decide(existing: Option<&CustomResourceDefinition>, ours: &CustomResourceDefinition) -> Action {
-    let Some(existing) = existing else { return Action::Create };
+pub fn decide(
+    existing: Option<&CustomResourceDefinition>,
+    ours: &CustomResourceDefinition,
+) -> Action {
+    let Some(existing) = existing else {
+        return Action::Create;
+    };
     let stamp = |c: &CustomResourceDefinition| {
         c.metadata
             .annotations
@@ -157,8 +162,7 @@ mod tests {
     fn stamped(version: Option<&str>) -> CustomResourceDefinition {
         let mut c = Network::crd();
         if let Some(v) = version {
-            c.metadata.annotations =
-                Some([(VERSION_ANNOTATION.to_string(), v.to_string())].into());
+            c.metadata.annotations = Some([(VERSION_ANNOTATION.to_string(), v.to_string())].into());
         }
         c
     }
@@ -190,7 +194,10 @@ mod tests {
     fn a_newer_operators_crd_survives_a_rollback() {
         let mut newer_crd = stamped(Some("99.0.0"));
         newer_crd.spec.versions[0].schema = None;
-        assert_eq!(decide(Some(&newer_crd), &crd()), Action::Newer("99.0.0".into()));
+        assert_eq!(
+            decide(Some(&newer_crd), &crd()),
+            Action::Newer("99.0.0".into())
+        );
     }
 
     #[test]
@@ -220,16 +227,23 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(shipped, crd(), "deploy/crds/ is stale: run `make crds`");
-        let shipped: CustomResourceDefinition = serde_yaml::from_str(include_str!(
-            "../deploy/crds/network.storm.io_vlans.yaml"
-        ))
-        .unwrap();
-        assert_eq!(shipped, vlan_crd(), "deploy/crds/ is stale: run `make crds`");
+        let shipped: CustomResourceDefinition =
+            serde_yaml::from_str(include_str!("../deploy/crds/network.storm.io_vlans.yaml"))
+                .unwrap();
+        assert_eq!(
+            shipped,
+            vlan_crd(),
+            "deploy/crds/ is stale: run `make crds`"
+        );
         let shipped: CustomResourceDefinition = serde_yaml::from_str(include_str!(
             "../deploy/crds/network.storm.io_nodedevices.yaml"
         ))
         .unwrap();
-        assert_eq!(shipped, node_device_crd(), "deploy/crds/ is stale: run `make crds`");
+        assert_eq!(
+            shipped,
+            node_device_crd(),
+            "deploy/crds/ is stale: run `make crds`"
+        );
     }
 
     #[test]
@@ -238,16 +252,32 @@ mod tests {
         assert_eq!(c.metadata.name.as_deref(), Some("vlans.network.storm.io"));
         assert_eq!(c.spec.names.kind, "VLAN");
         assert_eq!(c.spec.scope, "Cluster");
-        assert!(c.spec.versions[0].subresources.as_ref().unwrap().status.is_some());
-        assert_eq!(c.metadata.annotations.unwrap()[VERSION_ANNOTATION], OPERATOR_VERSION);
+        assert!(c.spec.versions[0]
+            .subresources
+            .as_ref()
+            .unwrap()
+            .status
+            .is_some());
+        assert_eq!(
+            c.metadata.annotations.unwrap()[VERSION_ANNOTATION],
+            OPERATOR_VERSION
+        );
     }
 
     #[test]
     fn the_node_device_crd_is_cluster_scoped_with_status() {
         let c = node_device_crd();
-        assert_eq!(c.metadata.name.as_deref(), Some("nodedevices.network.storm.io"));
+        assert_eq!(
+            c.metadata.name.as_deref(),
+            Some("nodedevices.network.storm.io")
+        );
         assert_eq!(c.spec.names.kind, "NodeDevice");
         assert_eq!(c.spec.scope, "Cluster");
-        assert!(c.spec.versions[0].subresources.as_ref().unwrap().status.is_some());
+        assert!(c.spec.versions[0]
+            .subresources
+            .as_ref()
+            .unwrap()
+            .status
+            .is_some());
     }
 }

@@ -3,7 +3,7 @@
 VERSION := $(shell grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 IMAGE := localhost/network-operator:$(VERSION)
 
-.PHONY: build test clippy crds golden image deploy deploy-vlan dry-run
+.PHONY: build test clippy fmt-check crds golden image deploy deploy-vlan dry-run
 
 build:
 	cargo build --release
@@ -13,6 +13,10 @@ test:
 
 clippy:
 	cargo clippy --all-targets -- -D warnings
+
+fmt-check:
+	cargo fmt --all -- --check
+	cargo fmt --all --manifest-path test/Cargo.toml -- --check
 
 # Regenerate the CRD manifest from the Rust types. Never hand-edit the output.
 crds:

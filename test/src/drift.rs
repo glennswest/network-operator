@@ -29,7 +29,12 @@ use crate::env::Env;
 use crate::network;
 use crate::report::{Outcome, Report};
 
-pub const TESTS: [&str; 4] = ["network-status", "configmap-drift", "daemonset-delete", "network-status-end"];
+pub const TESTS: [&str; 4] = [
+    "network-status",
+    "configmap-drift",
+    "daemonset-delete",
+    "network-status-end",
+];
 
 /// The `cilium-config` key flipped: harmless either way, and one the operator
 /// always renders (`src/render/config.rs`).
@@ -88,19 +93,29 @@ fn denied(e: Error) -> Outcome {
 
 /// The value to drift `debug` to: the other boolean.
 pub fn flipped(v: Option<&str>) -> &'static str {
-    if v == Some("true") { "false" } else { "true" }
+    if v == Some("true") {
+        "false"
+    } else {
+        "true"
+    }
 }
 
 async fn configmap(env: &Env, api: &Api) -> Outcome {
     let path = cm_path();
     let snap = match api.get(&path).await {
         Ok(Some(v)) => v,
-        Ok(None) => return Outcome::Fail(format!("ConfigMap {NAMESPACE}/{CONFIG_MAP} does not exist on a healthy install")),
+        Ok(None) => {
+            return Outcome::Fail(format!(
+                "ConfigMap {NAMESPACE}/{CONFIG_MAP} does not exist on a healthy install"
+            ))
+        }
         Err(e) => return denied(e),
     };
     let want = snap["data"][DRIFT_KEY].as_str().map(str::to_string);
     let Some(want) = want else {
-        return Outcome::Fail(format!("{CONFIG_MAP} has no {DRIFT_KEY:?} key; the operator always renders it"));
+        return Outcome::Fail(format!(
+            "{CONFIG_MAP} has no {DRIFT_KEY:?} key; the operator always renders it"
+        ));
     };
     let mut drifted = snap.clone();
     drifted["data"][DRIFT_KEY] = Value::String(flipped(Some(&want)).into());
@@ -112,9 +127,15 @@ async fn configmap(env: &Env, api: &Api) -> Outcome {
     loop {
         match api.get(&path).await {
             Ok(Some(v)) if v["data"][DRIFT_KEY].as_str() == Some(want.as_str()) => {
-                return Outcome::Pass(format!("{DRIFT_KEY} set to {:?} by hand; back to {want:?} in {} ms", flipped(Some(&want)), t.elapsed().as_millis()));
+                return Outcome::Pass(format!(
+                    "{DRIFT_KEY} set to {:?} by hand; back to {want:?} in {} ms",
+                    flipped(Some(&want)),
+                    t.elapsed().as_millis()
+                ));
             }
-            Ok(_) | Err(Error::Other(_)) if Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(500)).await,
+            Ok(_) | Err(Error::Other(_)) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(500)).await
+            }
             Err(e @ Error::Forbidden(_)) => return denied(e),
             _ => break,
         }
@@ -123,11 +144,18 @@ async fn configmap(env: &Env, api: &Api) -> Outcome {
     let back = match api.get(&path).await {
         Ok(Some(mut cur)) => {
             cur["data"][DRIFT_KEY] = Value::String(want.clone());
-            api.replace(&path, &cur).await.map(|_| "put back by the test").unwrap_or("NOT put back: the runner's restore must")
+            api.replace(&path, &cur)
+                .await
+                .map(|_| "put back by the test")
+                .unwrap_or("NOT put back: the runner's restore must")
         }
         _ => "NOT put back: the runner's restore must",
     };
-    Outcome::Fail(format!("{DRIFT_KEY} drifted to {:?} was not restored to {want:?} within {} s ({back})", flipped(Some(&want)), HEAL.as_secs()))
+    Outcome::Fail(format!(
+        "{DRIFT_KEY} drifted to {:?} was not restored to {want:?} within {} s ({back})",
+        flipped(Some(&want)),
+        HEAL.as_secs()
+    ))
 }
 
 /// The DaemonSet as it can be created again from a snapshot: no uid,
@@ -135,7 +163,16 @@ async fn configmap(env: &Env, api: &Api) -> Outcome {
 pub fn recreatable(snap: &Value) -> Value {
     let mut v = snap.clone();
     if let Some(m) = v["metadata"].as_object_mut() {
-        for k in ["uid", "resourceVersion", "creationTimestamp", "generation", "managedFields", "deletionTimestamp", "deletionGracePeriodSeconds", "selfLink"] {
+        for k in [
+            "uid",
+            "resourceVersion",
+            "creationTimestamp",
+            "generation",
+            "managedFields",
+            "deletionTimestamp",
+            "deletionGracePeriodSeconds",
+            "selfLink",
+        ] {
             m.remove(k);
         }
     }
@@ -150,12 +187,18 @@ pub fn recreatable(snap: &Value) -> Value {
 pub fn healed(ds: &Value, old_uid: &str) -> Result<(), String> {
     let uid = ds["metadata"]["uid"].as_str().unwrap_or("");
     if uid.is_empty() || uid == old_uid {
-        return Err(if ds["metadata"]["deletionTimestamp"].is_null() { "still the old DaemonSet".into() } else { "the old DaemonSet is being deleted".into() });
+        return Err(if ds["metadata"]["deletionTimestamp"].is_null() {
+            "still the old DaemonSet".into()
+        } else {
+            "the old DaemonSet is being deleted".into()
+        });
     }
     let s = &ds["status"];
     let gen = ds["metadata"]["generation"].as_i64();
     if gen.is_some() && s["observedGeneration"].as_i64() != gen {
-        return Err(format!("new DaemonSet {uid}: generation {gen:?} not yet observed"));
+        return Err(format!(
+            "new DaemonSet {uid}: generation {gen:?} not yet observed"
+        ));
     }
     let desired = s["desiredNumberScheduled"].as_i64().unwrap_or(0);
     let ready = s["numberReady"].as_i64().unwrap_or(0);
@@ -169,7 +212,11 @@ async fn daemonset(env: &Env, api: &Api) -> Outcome {
     let path = ds_path();
     let snap = match api.get(&path).await {
         Ok(Some(v)) => v,
-        Ok(None) => return Outcome::Fail(format!("DaemonSet {NAMESPACE}/{AGENT_DS} does not exist on a healthy install")),
+        Ok(None) => {
+            return Outcome::Fail(format!(
+                "DaemonSet {NAMESPACE}/{AGENT_DS} does not exist on a healthy install"
+            ))
+        }
         Err(e) => return denied(e),
     };
     let old_uid = snap["metadata"]["uid"].as_str().unwrap_or("").to_string();
@@ -200,12 +247,21 @@ async fn daemonset(env: &Env, api: &Api) -> Outcome {
     // Not healed: if it is gone, create it again from the snapshot.
     let back = match api.get(&path).await {
         Ok(None) => {
-            let coll = path.rsplit_once('/').map(|(c, _)| c.to_string()).unwrap_or_default();
-            api.create(&coll, &recreatable(&snap)).await.map(|_| "recreated by the test from its snapshot").unwrap_or("NOT recreated: the runner's restore must")
+            let coll = path
+                .rsplit_once('/')
+                .map(|(c, _)| c.to_string())
+                .unwrap_or_default();
+            api.create(&coll, &recreatable(&snap))
+                .await
+                .map(|_| "recreated by the test from its snapshot")
+                .unwrap_or("NOT recreated: the runner's restore must")
         }
         _ => "left as it is",
     };
-    Outcome::Fail(format!("{AGENT_DS} not healed within {} s; last: {last} ({back})", HEAL.as_secs()))
+    Outcome::Fail(format!(
+        "{AGENT_DS} not healed within {} s; last: {last} ({back})",
+        HEAL.as_secs()
+    ))
 }
 
 /// The `Network` reports a healthy, current install again. The heal may
@@ -248,7 +304,10 @@ mod tests {
             assert!(r["metadata"].get(k).is_none(), "{k}");
         }
         assert_eq!(r["metadata"]["labels"], s["metadata"]["labels"]);
-        assert_eq!(r["metadata"]["ownerReferences"], s["metadata"]["ownerReferences"], "the Network still owns it");
+        assert_eq!(
+            r["metadata"]["ownerReferences"], s["metadata"]["ownerReferences"],
+            "the Network still owns it"
+        );
     }
 
     #[test]
@@ -257,10 +316,20 @@ mod tests {
             json!({"metadata": {"uid": uid, "generation": gen},
                    "status": {"observedGeneration": obs, "desiredNumberScheduled": desired, "numberReady": ready}})
         };
-        assert!(healed(&ds("u1", 1, 1, 3, 3), "u1").is_err(), "the same object is not a heal");
-        assert!(healed(&ds("u2", 1, 0, 3, 3), "u1").unwrap_err().contains("not yet observed"));
-        assert!(healed(&ds("u2", 1, 1, 3, 2), "u1").unwrap_err().contains("2/3"));
-        assert!(healed(&ds("u2", 1, 1, 0, 0), "u1").is_err(), "nothing scheduled is not ready");
+        assert!(
+            healed(&ds("u1", 1, 1, 3, 3), "u1").is_err(),
+            "the same object is not a heal"
+        );
+        assert!(healed(&ds("u2", 1, 0, 3, 3), "u1")
+            .unwrap_err()
+            .contains("not yet observed"));
+        assert!(healed(&ds("u2", 1, 1, 3, 2), "u1")
+            .unwrap_err()
+            .contains("2/3"));
+        assert!(
+            healed(&ds("u2", 1, 1, 0, 0), "u1").is_err(),
+            "nothing scheduled is not ready"
+        );
         assert!(healed(&ds("u2", 1, 1, 3, 3), "u1").is_ok());
         let mut old = ds("u1", 1, 1, 3, 3);
         old["metadata"]["deletionTimestamp"] = json!("2026-10-10T00:00:00Z");
@@ -269,6 +338,8 @@ mod tests {
 
     #[test]
     fn a_refused_write_names_the_runner_issue() {
-        assert!(matches!(denied(Error::Forbidden("PUT x: 403".into())), Outcome::Infra(m) if m.contains("stormcentral#501")));
+        assert!(
+            matches!(denied(Error::Forbidden("PUT x: 403".into())), Outcome::Infra(m) if m.contains("stormcentral#501"))
+        );
     }
 }

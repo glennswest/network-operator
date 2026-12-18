@@ -33,9 +33,9 @@ use kube::{Api, Client, Resource};
 use tracing::{error, info, warn};
 
 use crate::crd::{EncryptionType, Network, NetworkStatus, NETWORK_NAME};
+use crate::metrics::{FailureReason, Metrics};
 use crate::modes::{resolve_network, EffectiveConfig, NAMESPACE};
 use crate::render::Rendered;
-use crate::metrics::{FailureReason, Metrics};
 use crate::{apply, health, immutable, ipsec, render, status};
 
 /// Resync even when nothing has changed. Catches anything a watch could miss —
@@ -121,7 +121,9 @@ async fn reconcile_counted(net: Arc<Network>, ctx: Arc<Context>) -> Result<Actio
     let result = reconcile(net, ctx.clone()).await;
     let took = started.elapsed().as_micros() as u64;
     match &result {
-        Ok(_) => ctx.metrics.record_success(chrono::Utc::now().timestamp(), took),
+        Ok(_) => ctx
+            .metrics
+            .record_success(chrono::Utc::now().timestamp(), took),
         Err(e) => ctx.metrics.record_failure(e.reason(), took),
     }
     result
@@ -184,7 +186,15 @@ async fn reconcile(net: Arc<Network>, ctx: Arc<Context>) -> Result<Action, Error
         match ipsec::reconcile(&ctx.client, &cfg, requested).await {
             Ok(wait) => wait,
             Err(e) => {
-                report_failure(&ctx, &name, &previous, generation, cfg.envoy, &e.to_string()).await?;
+                report_failure(
+                    &ctx,
+                    &name,
+                    &previous,
+                    generation,
+                    cfg.envoy,
+                    &e.to_string(),
+                )
+                .await?;
                 return Err(Error::Ipsec(e));
             }
         }
@@ -195,7 +205,15 @@ async fn reconcile(net: Arc<Network>, ctx: Arc<Context>) -> Result<Action, Error
     let deferred = match apply::apply_all(&ctx.client, &objects).await {
         Ok(deferred) => deferred,
         Err(e) => {
-            report_failure(&ctx, &name, &previous, generation, cfg.envoy, &e.to_string()).await?;
+            report_failure(
+                &ctx,
+                &name,
+                &previous,
+                generation,
+                cfg.envoy,
+                &e.to_string(),
+            )
+            .await?;
             return Err(Error::Apply(e));
         }
     };
@@ -212,9 +230,15 @@ async fn reconcile(net: Arc<Network>, ctx: Arc<Context>) -> Result<Action, Error
     immutable::applied_from(&cfg, &mut next);
     status::write(&ctx.client, &name, &next).await?;
 
-    let next_pass = if deferred.is_empty() { RESYNC } else { DEFERRED_RETRY };
+    let next_pass = if deferred.is_empty() {
+        RESYNC
+    } else {
+        DEFERRED_RETRY
+    };
     // A held-back key rotation goes ahead as soon as its window has passed.
-    Ok(Action::requeue(ipsec_wait.map_or(next_pass, |w| w.min(next_pass))))
+    Ok(Action::requeue(
+        ipsec_wait.map_or(next_pass, |w| w.min(next_pass)),
+    ))
 }
 
 /// Delete objects a previous config rendered but this one does not — otherwise

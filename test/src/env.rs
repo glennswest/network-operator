@@ -26,8 +26,15 @@ pub struct Env {
 impl Env {
     pub fn read(suite_arg: Option<String>) -> Env {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let sa = |f: &str| std::fs::read_to_string(format!("{SA_DIR}/{f}")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-        let suite = suite_arg.or_else(|| var("STORM_SUITE")).unwrap_or_else(|| "short".into());
+        let sa = |f: &str| {
+            std::fs::read_to_string(format!("{SA_DIR}/{f}"))
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
+        let suite = suite_arg
+            .or_else(|| var("STORM_SUITE"))
+            .unwrap_or_else(|| "short".into());
         let budget = match suite.as_str() {
             "medium" => 1800,
             "long" => 8 * 3600,
@@ -36,12 +43,18 @@ impl Env {
         };
         Env {
             run_id: var("STORM_RUN_ID").unwrap_or_default(),
-            namespace: var("STORM_NAMESPACE").or_else(|| sa("namespace")).unwrap_or_default(),
+            namespace: var("STORM_NAMESPACE")
+                .or_else(|| sa("namespace"))
+                .unwrap_or_default(),
             api: var("STORM_API").unwrap_or_default(),
             pod: var("HOSTNAME").unwrap_or_default(),
             token: sa("token"),
             ca: std::fs::read(format!("{SA_DIR}/ca.crt")).ok(),
-            timeout: Duration::from_secs(var("STORM_TIMEOUT").and_then(|v| v.parse().ok()).unwrap_or(budget)),
+            timeout: Duration::from_secs(
+                var("STORM_TIMEOUT")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(budget),
+            ),
             started: Instant::now(),
             suite,
         }
@@ -53,7 +66,11 @@ impl Env {
     pub fn local_ip(&self) -> Option<String> {
         use std::net::ToSocketAddrs;
         let addr = api_target(&self.api)?.to_socket_addrs().ok()?.next()?;
-        let bind = if addr.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+        let bind = if addr.is_ipv6() {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
         let sock = std::net::UdpSocket::bind(bind).ok()?;
         sock.connect(addr).ok()?;
         Some(sock.local_addr().ok()?.ip().to_string())
@@ -87,10 +104,19 @@ impl Env {
     /// The run id as a DNS label, at most 20 characters, so object names
     /// that carry it stay under 63.
     pub fn slug(&self) -> String {
-        let s: String = self.run_id.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        let s: String = self
+            .run_id
+            .to_ascii_lowercase()
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
         let s = s.trim_matches('-');
         let s = s[..s.len().min(20)].trim_end_matches('-');
-        if s.is_empty() { "run".into() } else { s.to_string() }
+        if s.is_empty() {
+            "run".into()
+        } else {
+            s.to_string()
+        }
     }
 
     /// An object name for this run: `nt-<slug>-<what>`, a DNS label.
@@ -108,7 +134,11 @@ fn api_target(api: &str) -> Option<String> {
         Some(v6) => v6.contains("]:"),
         None => hp.contains(':'),
     };
-    Some(if has_port { hp.to_string() } else { format!("{hp}:443") })
+    Some(if has_port {
+        hp.to_string()
+    } else {
+        format!("{hp}:443")
+    })
 }
 
 #[cfg(test)]
@@ -140,10 +170,22 @@ mod tests {
 
     #[test]
     fn the_api_target_has_a_port() {
-        assert_eq!(api_target("https://10.96.0.1:6443").as_deref(), Some("10.96.0.1:6443"));
-        assert_eq!(api_target("https://kubernetes.default.svc/").as_deref(), Some("kubernetes.default.svc:443"));
-        assert_eq!(api_target("https://[fd00::1]:6443/x").as_deref(), Some("[fd00::1]:6443"));
-        assert_eq!(api_target("https://[fd00::1]").as_deref(), Some("[fd00::1]:443"));
+        assert_eq!(
+            api_target("https://10.96.0.1:6443").as_deref(),
+            Some("10.96.0.1:6443")
+        );
+        assert_eq!(
+            api_target("https://kubernetes.default.svc/").as_deref(),
+            Some("kubernetes.default.svc:443")
+        );
+        assert_eq!(
+            api_target("https://[fd00::1]:6443/x").as_deref(),
+            Some("[fd00::1]:6443")
+        );
+        assert_eq!(
+            api_target("https://[fd00::1]").as_deref(),
+            Some("[fd00::1]:443")
+        );
         assert_eq!(api_target(""), None);
     }
 
@@ -165,7 +207,12 @@ mod tests {
     #[test]
     fn waits_leave_the_reserve() {
         let e = fake("r");
-        assert_eq!(e.wait(Duration::from_secs(30), Duration::from_secs(10)), Duration::from_secs(30));
-        assert!(e.wait(Duration::from_secs(300), Duration::from_secs(10)) <= Duration::from_secs(110));
+        assert_eq!(
+            e.wait(Duration::from_secs(30), Duration::from_secs(10)),
+            Duration::from_secs(30)
+        );
+        assert!(
+            e.wait(Duration::from_secs(300), Duration::from_secs(10)) <= Duration::from_secs(110)
+        );
     }
 }

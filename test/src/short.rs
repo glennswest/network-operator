@@ -12,7 +12,13 @@ use crate::network::{self, within};
 use crate::objects::{POD_PORT, SVC_PORT};
 use crate::report::{Outcome, Report};
 
-pub const TESTS: [&str; 5] = ["network-status", "pod-ip", "pod-to-pod", "service", "cleanup"];
+pub const TESTS: [&str; 5] = [
+    "network-status",
+    "pod-ip",
+    "pod-to-pod",
+    "service",
+    "cleanup",
+];
 
 pub async fn run(env: &Env, r: &mut Report) {
     match Ctx::setup(env).await {
@@ -42,7 +48,10 @@ pub async fn basics(env: &Env, ctx: &Ctx, r: &mut Report) {
         Ok(ip) => ip,
         Err(o) => {
             r.record(TESTS[1], o, t.elapsed().as_millis(), None);
-            r.all(&TESTS[2..4], &Outcome::Skip("no workload pod to reach".into()));
+            r.all(
+                &TESTS[2..4],
+                &Outcome::Skip("no workload pod to reach".into()),
+            );
             let o = ctx.cleanup(Duration::from_secs(20)).await;
             r.record(TESTS[4], o, 0, None);
             return;
@@ -52,14 +61,23 @@ pub async fn basics(env: &Env, ctx: &Ctx, r: &mut Report) {
     r.record(TESTS[1], o, t.elapsed().as_millis(), None);
 
     let t = Instant::now();
-    let o = match reach(&ip, POD_PORT, Some(&name), Instant::now() + Duration::from_secs(15)).await {
+    let o = match reach(
+        &ip,
+        POD_PORT,
+        Some(&name),
+        Instant::now() + Duration::from_secs(15),
+    )
+    .await
+    {
         Ok((_, d)) => Outcome::Pass(format!(
             "{} ({}) reached {name} at {ip}:{POD_PORT} in {} ms",
             ctx.me.pod,
             ctx.me.ip.as_deref().unwrap_or("?"),
             d.as_millis()
         )),
-        Err(e) => Outcome::Fail(format!("pod {name} is Ready at {ip} and does not answer from this pod: {e}")),
+        Err(e) => Outcome::Fail(format!(
+            "pod {name} is Ready at {ip} and does not answer from this pod: {e}"
+        )),
     };
     r.record(TESTS[2], o, t.elapsed().as_millis(), None);
 
@@ -76,9 +94,15 @@ pub async fn basics(env: &Env, ctx: &Ctx, r: &mut Report) {
 fn pod_ip(ctx: &Ctx, name: &str, ip: &str) -> Outcome {
     let cidrs = ctx.pod_cidrs();
     match within(&cidrs, ip) {
-        Some(true) => Outcome::Pass(format!("{name} Ready at {ip}, inside the pod network {cidrs:?}")),
-        Some(false) => Outcome::Fail(format!("{name} got {ip}, outside the pod network {cidrs:?} the Network applied")),
-        None => Outcome::Pass(format!("{name} Ready at {ip} (pod CIDR not checked: the Network could not be read)")),
+        Some(true) => Outcome::Pass(format!(
+            "{name} Ready at {ip}, inside the pod network {cidrs:?}"
+        )),
+        Some(false) => Outcome::Fail(format!(
+            "{name} got {ip}, outside the pod network {cidrs:?} the Network applied"
+        )),
+        None => Outcome::Pass(format!(
+            "{name} Ready at {ip} (pod CIDR not checked: the Network could not be read)"
+        )),
     }
 }
 
@@ -91,10 +115,17 @@ async fn service(env: &Env, ctx: &Ctx, backend: &str) -> Outcome {
     };
     let cidrs = ctx.service_cidrs();
     if within(&cidrs, &ip) == Some(false) {
-        return Outcome::Fail(format!("Service {svc} got ClusterIP {ip}, outside the service network {cidrs:?}"));
+        return Outcome::Fail(format!(
+            "Service {svc} got ClusterIP {ip}, outside the service network {cidrs:?}"
+        ));
     }
     match reach(&ip, SVC_PORT, Some(backend), deadline).await {
-        Ok((_, d)) => Outcome::Pass(format!("ClusterIP {ip}:{SVC_PORT} answered from {backend} in {} ms", d.as_millis())),
-        Err(e) => Outcome::Fail(format!("ClusterIP {ip}:{SVC_PORT} does not reach {backend}: {e}")),
+        Ok((_, d)) => Outcome::Pass(format!(
+            "ClusterIP {ip}:{SVC_PORT} answered from {backend} in {} ms",
+            d.as_millis()
+        )),
+        Err(e) => Outcome::Fail(format!(
+            "ClusterIP {ip}:{SVC_PORT} does not reach {backend}: {e}"
+        )),
     }
 }

@@ -149,8 +149,12 @@ pub async fn observe(
     // A 404 here is the kind not being registered yet, which `optional`
     // turns into `None` — on a fresh install that is expected.
     let cilium_nodes: Api<DynamicObject> = Api::all_with(client.clone(), &cilium_node_resource());
-    let cilium_nodes = optional(cilium_nodes.list(&ListParams::default()).await)?
-        .map(|l| l.items.into_iter().filter_map(|n| n.metadata.name).collect());
+    let cilium_nodes = optional(cilium_nodes.list(&ListParams::default()).await)?.map(|l| {
+        l.items
+            .into_iter()
+            .filter_map(|n| n.metadata.name)
+            .collect()
+    });
 
     Ok(Snapshot {
         agent,
@@ -217,19 +221,17 @@ fn optional<T>(res: Result<T, KubeError>) -> Result<Option<T>, KubeError> {
 }
 
 fn is_crashlooping(pod: &Pod) -> bool {
-    let Some(status) = &pod.status else { return false };
-    status
-        .container_statuses
-        .iter()
-        .flatten()
-        .any(|c| {
-            c.restart_count >= CRASHLOOP_RESTARTS
-                && c.state
-                    .as_ref()
-                    .and_then(|s| s.waiting.as_ref())
-                    .and_then(|w| w.reason.as_deref())
-                    == Some("CrashLoopBackOff")
-        })
+    let Some(status) = &pod.status else {
+        return false;
+    };
+    status.container_statuses.iter().flatten().any(|c| {
+        c.restart_count >= CRASHLOOP_RESTARTS
+            && c.state
+                .as_ref()
+                .and_then(|s| s.waiting.as_ref())
+                .and_then(|w| w.reason.as_deref())
+                == Some("CrashLoopBackOff")
+    })
 }
 
 /// Derive the three conditions. `prev` is the CR's current conditions, used only
@@ -271,10 +273,14 @@ pub fn not_the_cluster_network(
         reason: NOT_THE_CLUSTER_NETWORK,
         message: message.clone(),
     };
-    [draft(AVAILABLE, false), draft(PROGRESSING, false), draft(DEGRADED, true)]
-        .into_iter()
-        .map(|c| finish(prev, c, generation, now))
-        .collect()
+    [
+        draft(AVAILABLE, false),
+        draft(PROGRESSING, false),
+        draft(DEGRADED, true),
+    ]
+    .into_iter()
+    .map(|c| finish(prev, c, generation, now))
+    .collect()
 }
 
 /// A condition before its timestamp has been resolved.
@@ -423,7 +429,10 @@ fn evaluate(snap: &Snapshot) -> (Draft, Draft, Draft) {
             type_: PROGRESSING,
             status: true,
             reason: "WaitingForCiliumCRDs",
-            message: format!("waiting on cilium-operator to register: {}", waiting.join(", ")),
+            message: format!(
+                "waiting on cilium-operator to register: {}",
+                waiting.join(", ")
+            ),
         }
     } else if !agent.settled() || !operator.settled() || !envoy_settled {
         let mut message = format!(
@@ -521,7 +530,12 @@ mod tests {
     }
 
     fn rollout(desired: i32, ready: i32) -> Option<Rollout> {
-        Some(Rollout { desired, ready, updated: ready, stale: false })
+        Some(Rollout {
+            desired,
+            ready,
+            updated: ready,
+            stale: false,
+        })
     }
 
     fn nodes(names: &[&str]) -> Vec<String> {
@@ -539,7 +553,11 @@ mod tests {
     }
 
     fn with_envoy(envoy: Option<Rollout>) -> Snapshot {
-        Snapshot { envoy_wanted: true, envoy, ..healthy() }
+        Snapshot {
+            envoy_wanted: true,
+            envoy,
+            ..healthy()
+        }
     }
 
     fn eval(snap: &Snapshot) -> Vec<Condition> {
@@ -558,7 +576,11 @@ mod tests {
         assert_eq!(status_of(&c, PROGRESSING), "False");
         for cond in &c {
             assert_eq!(cond.reason, NOT_THE_CLUSTER_NETWORK);
-            assert!(cond.message.contains("\"second\" is ignored"), "{}", cond.message);
+            assert!(
+                cond.message.contains("\"second\" is ignored"),
+                "{}",
+                cond.message
+            );
             assert!(cond.message.contains("\"cluster\""), "{}", cond.message);
             assert_eq!(cond.observed_generation, Some(3));
         }
@@ -586,7 +608,10 @@ mod tests {
 
     #[test]
     fn a_partial_rollout_is_progressing_and_unavailable() {
-        let snap = Snapshot { agent: rollout(3, 2), ..healthy() };
+        let snap = Snapshot {
+            agent: rollout(3, 2),
+            ..healthy()
+        };
         let c = eval(&snap);
         assert_eq!(status_of(&c, AVAILABLE), "False");
         assert_eq!(status_of(&c, PROGRESSING), "True");
@@ -598,7 +623,12 @@ mod tests {
     fn an_upgrade_still_carrying_old_pods_is_progressing_while_available() {
         // Every agent is ready, but some are still on the previous image.
         let snap = Snapshot {
-            agent: Some(Rollout { desired: 3, ready: 3, updated: 1, stale: false }),
+            agent: Some(Rollout {
+                desired: 3,
+                ready: 3,
+                updated: 1,
+                stale: false,
+            }),
             ..healthy()
         };
         let c = eval(&snap);
@@ -614,19 +644,38 @@ mod tests {
     fn a_status_for_an_older_generation_is_still_progressing() {
         for stale_agent in [true, false] {
             let mut snap = healthy();
-            let r = Rollout { desired: 3, ready: 3, updated: 3, stale: true };
+            let r = Rollout {
+                desired: 3,
+                ready: 3,
+                updated: 3,
+                stale: true,
+            };
             if stale_agent {
                 snap.agent = Some(r);
             } else {
-                snap.operator = Some(Rollout { desired: 1, ready: 1, updated: 1, stale: true });
+                snap.operator = Some(Rollout {
+                    desired: 1,
+                    ready: 1,
+                    updated: 1,
+                    stale: true,
+                });
             }
             let c = eval(&snap);
-            assert_eq!(status_of(&c, PROGRESSING), "True", "agent stale: {stale_agent}");
+            assert_eq!(
+                status_of(&c, PROGRESSING),
+                "True",
+                "agent stale: {stale_agent}"
+            );
             assert_eq!(find(&c, PROGRESSING).unwrap().reason, "RolloutInProgress");
         }
         // The same counts, observed at the current generation, are settled.
         let snap = Snapshot {
-            agent: Some(Rollout { desired: 3, ready: 3, updated: 3, stale: false }),
+            agent: Some(Rollout {
+                desired: 3,
+                ready: 3,
+                updated: 3,
+                stale: false,
+            }),
             ..healthy()
         };
         assert_eq!(status_of(&eval(&snap), PROGRESSING), "False");
@@ -668,7 +717,10 @@ mod tests {
 
     #[test]
     fn no_schedulable_nodes_is_unavailable_rather_than_vacuously_ready() {
-        let snap = Snapshot { agent: rollout(0, 0), ..healthy() };
+        let snap = Snapshot {
+            agent: rollout(0, 0),
+            ..healthy()
+        };
         let c = eval(&snap);
         assert_eq!(status_of(&c, AVAILABLE), "False");
         assert_eq!(find(&c, AVAILABLE).unwrap().reason, "NoSchedulableNodes");
@@ -682,14 +734,20 @@ mod tests {
         };
         let c = eval(&snap);
         assert_eq!(status_of(&c, PROGRESSING), "True");
-        assert_eq!(find(&c, PROGRESSING).unwrap().reason, "WaitingForCiliumCRDs");
+        assert_eq!(
+            find(&c, PROGRESSING).unwrap().reason,
+            "WaitingForCiliumCRDs"
+        );
         // The dataplane is up even though the BGP CR is not applied yet.
         assert_eq!(status_of(&c, AVAILABLE), "True");
     }
 
     #[test]
     fn an_operator_outage_does_not_hide_a_healthy_dataplane_as_degraded() {
-        let snap = Snapshot { operator: rollout(1, 0), ..healthy() };
+        let snap = Snapshot {
+            operator: rollout(1, 0),
+            ..healthy()
+        };
         let c = eval(&snap);
         assert_eq!(status_of(&c, AVAILABLE), "False");
         assert_eq!(find(&c, AVAILABLE).unwrap().reason, "OperatorNotReady");
@@ -729,7 +787,10 @@ mod tests {
     #[test]
     fn an_envoy_that_is_not_wanted_is_ignored() {
         // A disabled envoy's DaemonSet, still being reaped, is not observed.
-        let snap = Snapshot { envoy: rollout(3, 0), ..healthy() };
+        let snap = Snapshot {
+            envoy: rollout(3, 0),
+            ..healthy()
+        };
         assert_eq!(status_of(&eval(&snap), AVAILABLE), "True");
     }
 
@@ -741,23 +802,41 @@ mod tests {
         };
         let c = eval(&snap);
         assert_eq!(status_of(&c, AVAILABLE), "False");
-        assert_eq!(find(&c, AVAILABLE).unwrap().reason, "CiliumCRDsNotEstablished");
-        assert_eq!(find(&c, PROGRESSING).unwrap().reason, "WaitingForCiliumCRDs");
-        assert!(find(&c, PROGRESSING).unwrap().message.contains("ciliumendpoints"));
+        assert_eq!(
+            find(&c, AVAILABLE).unwrap().reason,
+            "CiliumCRDsNotEstablished"
+        );
+        assert_eq!(
+            find(&c, PROGRESSING).unwrap().reason,
+            "WaitingForCiliumCRDs"
+        );
+        assert!(find(&c, PROGRESSING)
+            .unwrap()
+            .message
+            .contains("ciliumendpoints"));
     }
 
     #[test]
     fn a_ready_agent_without_a_ciliumnode_is_unavailable() {
-        let snap = Snapshot { cilium_nodes: Some(nodes(&["n1", "n3"])), ..healthy() };
+        let snap = Snapshot {
+            cilium_nodes: Some(nodes(&["n1", "n3"])),
+            ..healthy()
+        };
         let c = eval(&snap);
         assert_eq!(status_of(&c, AVAILABLE), "False");
         assert_eq!(find(&c, AVAILABLE).unwrap().reason, "CiliumNodesMissing");
-        assert_eq!(find(&c, AVAILABLE).unwrap().message, "ready agents with no CiliumNode: n2");
+        assert_eq!(
+            find(&c, AVAILABLE).unwrap().message,
+            "ready agents with no CiliumNode: n2"
+        );
     }
 
     #[test]
     fn an_unregistered_ciliumnode_kind_counts_every_agent_node_missing() {
-        let snap = Snapshot { cilium_nodes: None, ..healthy() };
+        let snap = Snapshot {
+            cilium_nodes: None,
+            ..healthy()
+        };
         let c = eval(&snap);
         assert_eq!(find(&c, AVAILABLE).unwrap().reason, "CiliumNodesMissing");
         assert!(find(&c, AVAILABLE).unwrap().message.contains("n1, n2, n3"));
@@ -781,7 +860,10 @@ mod tests {
             now()
         );
 
-        let broken = Snapshot { agent: rollout(3, 1), ..healthy() };
+        let broken = Snapshot {
+            agent: rollout(3, 1),
+            ..healthy()
+        };
         let flipped = conditions(&first, &broken, 3, &later());
         assert_eq!(
             find(&flipped, AVAILABLE).unwrap().last_transition_time,

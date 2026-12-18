@@ -34,7 +34,10 @@ async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("workload") {
         let port = match args.get(1).map(String::as_str) {
-            Some("serve") => args.get(2).and_then(|p| p.parse().ok()).unwrap_or(objects::POD_PORT),
+            Some("serve") => args
+                .get(2)
+                .and_then(|p| p.parse().ok())
+                .unwrap_or(objects::POD_PORT),
             other => {
                 eprintln!("usage: /test workload serve [port] (got {other:?})");
                 std::process::exit(2);
@@ -52,7 +55,14 @@ async fn main() {
         "drift-heal" => drift::run(&env, &mut r).await,
         "vlan" => vlan::run(&env, &mut r).await,
         other => {
-            r.record("suite", Outcome::Infra(format!("unknown suite {other:?}: short, medium, long, drift-heal or vlan")), 0, None);
+            r.record(
+                "suite",
+                Outcome::Infra(format!(
+                    "unknown suite {other:?}: short, medium, long, drift-heal or vlan"
+                )),
+                0,
+                None,
+            );
         }
     }
     std::process::exit(r.finish());

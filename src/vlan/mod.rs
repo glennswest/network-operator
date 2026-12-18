@@ -74,12 +74,19 @@ pub fn nad_api() -> ApiResource {
 
 /// The bridge a VLAN uses.
 pub fn bridge_of(spec: &VlanSpec) -> &str {
-    spec.bridge.as_deref().filter(|b| !b.is_empty()).unwrap_or(DEFAULT_BRIDGE)
+    spec.bridge
+        .as_deref()
+        .filter(|b| !b.is_empty())
+        .unwrap_or(DEFAULT_BRIDGE)
 }
 
 /// Every namespace a VLAN's NAD goes in: `namespaces` plus `defaultFor`.
 pub fn allowed_namespaces(spec: &VlanSpec) -> BTreeSet<String> {
-    spec.namespaces.iter().chain(&spec.default_for).cloned().collect()
+    spec.namespaces
+        .iter()
+        .chain(&spec.default_for)
+        .cloned()
+        .collect()
 }
 
 /// Check a spec on its own. Cross-VLAN conflicts are [`accept`]'s.
@@ -108,9 +115,12 @@ pub fn validate(spec: &VlanSpec) -> Result<(), String> {
         return Err("addresses.routes needs addresses.type static".into());
     }
     for r in &addresses.routes {
-        r.dst.parse::<ipnet::IpNet>().map_err(|_| format!("route dst {:?} is not a CIDR", r.dst))?;
+        r.dst
+            .parse::<ipnet::IpNet>()
+            .map_err(|_| format!("route dst {:?} is not a CIDR", r.dst))?;
         if let Some(gw) = &r.gw {
-            gw.parse::<std::net::IpAddr>().map_err(|_| format!("route gw {gw:?} is not an IP"))?;
+            gw.parse::<std::net::IpAddr>()
+                .map_err(|_| format!("route gw {gw:?} is not an IP"))?;
         }
     }
     Ok(())
@@ -121,7 +131,9 @@ fn check_ifname(what: &str, name: &str) -> Result<(), String> {
         && name.len() <= 15
         && name != "."
         && name != ".."
-        && name.chars().all(|c| c.is_ascii_graphic() && c != '/' && c != ':');
+        && name
+            .chars()
+            .all(|c| c.is_ascii_graphic() && c != '/' && c != ':');
     if ok {
         Ok(())
     } else {
@@ -132,7 +144,8 @@ fn check_ifname(what: &str, name: &str) -> Result<(), String> {
 fn is_dns_label(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 63
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !s.starts_with('-')
         && !s.ends_with('-')
 }
@@ -150,10 +163,14 @@ pub struct Accepted {
 /// it. The controller and every node agent run this same function, so they
 /// always agree on what exists.
 pub fn accept(vlans: &[Vlan]) -> (Vec<Accepted>, BTreeMap<String, String>) {
-    let mut ordered: Vec<&Vlan> = vlans.iter().filter(|v| v.metadata.deletion_timestamp.is_none()).collect();
+    let mut ordered: Vec<&Vlan> = vlans
+        .iter()
+        .filter(|v| v.metadata.deletion_timestamp.is_none())
+        .collect();
     ordered.sort_by(|a, b| {
         let t = |v: &Vlan| v.metadata.creation_timestamp.as_ref().map(|t| t.0);
-        t(a).cmp(&t(b)).then_with(|| a.name_any().cmp(&b.name_any()))
+        t(a).cmp(&t(b))
+            .then_with(|| a.name_any().cmp(&b.name_any()))
     });
 
     let mut taken: BTreeMap<(String, u16), String> = BTreeMap::new();
@@ -168,11 +185,21 @@ pub fn accept(vlans: &[Vlan]) -> (Vec<Accepted>, BTreeMap<String, String>) {
         let bridge = bridge_of(&v.spec).to_string();
         let key = (bridge.clone(), v.spec.id);
         if let Some(holder) = taken.get(&key) {
-            rejected.insert(name, format!("VLAN {} on bridge {} is already VLAN {holder}", v.spec.id, bridge));
+            rejected.insert(
+                name,
+                format!(
+                    "VLAN {} on bridge {} is already VLAN {holder}",
+                    v.spec.id, bridge
+                ),
+            );
             continue;
         }
         taken.insert(key, name.clone());
-        accepted.push(Accepted { name, spec: v.spec.clone(), bridge });
+        accepted.push(Accepted {
+            name,
+            spec: v.spec.clone(),
+            bridge,
+        });
     }
     (accepted, rejected)
 }
@@ -233,7 +260,11 @@ pub fn nad(name: &str, namespace: &str, spec: &VlanSpec) -> Rendered {
         .into(),
     );
     obj.data = json!({"spec": {"config": nad_config(name, spec)}});
-    Rendered { api, namespace: Some(namespace.to_string()), obj }
+    Rendered {
+        api,
+        namespace: Some(namespace.to_string()),
+        obj,
+    }
 }
 
 /// What a node agent reports, as JSON in [`NODE_STATE_ANNOTATION`].
@@ -275,8 +306,18 @@ impl ExistingNad {
         ExistingNad {
             namespace: o.metadata.namespace.clone().unwrap_or_default(),
             name: o.metadata.name.clone().unwrap_or_default(),
-            vlan: o.metadata.labels.as_ref().and_then(|l| l.get(VLAN_LABEL)).cloned(),
-            managed: o.metadata.labels.as_ref().and_then(|l| l.get(MANAGED_BY_LABEL)).map(String::as_str)
+            vlan: o
+                .metadata
+                .labels
+                .as_ref()
+                .and_then(|l| l.get(VLAN_LABEL))
+                .cloned(),
+            managed: o
+                .metadata
+                .labels
+                .as_ref()
+                .and_then(|l| l.get(MANAGED_BY_LABEL))
+                .map(String::as_str)
                 == Some(MANAGED_BY),
             config: o.data["spec"]["config"].as_str().map(str::to_string),
         }
@@ -339,7 +380,13 @@ pub fn plan(world: &World) -> Plan {
     let mut plan = Plan::default();
 
     for (name, why) in &rejected {
-        plan.reports.insert(name.clone(), Report { problems: vec![why.clone()], ..Default::default() });
+        plan.reports.insert(
+            name.clone(),
+            Report {
+                problems: vec![why.clone()],
+                ..Default::default()
+            },
+        );
     }
 
     // Namespace defaults: first claim (in accept order) wins.
@@ -348,7 +395,9 @@ pub fn plan(world: &World) -> Plan {
         let report = plan.reports.entry(a.name.clone()).or_default();
         for ns in &a.spec.default_for {
             match default_of.get(ns) {
-                Some(holder) => report.problems.push(format!("namespace {ns}'s default is already VLAN {holder}")),
+                Some(holder) => report
+                    .problems
+                    .push(format!("namespace {ns}'s default is already VLAN {holder}")),
                 None => {
                     default_of.insert(ns.clone(), a.name.clone());
                 }
@@ -363,8 +412,11 @@ pub fn plan(world: &World) -> Plan {
     }
 
     // NADs.
-    let existing: BTreeMap<(String, String), &ExistingNad> =
-        world.nads.iter().map(|n| ((n.namespace.clone(), n.name.clone()), n)).collect();
+    let existing: BTreeMap<(String, String), &ExistingNad> = world
+        .nads
+        .iter()
+        .map(|n| ((n.namespace.clone(), n.name.clone()), n))
+        .collect();
     let mut wanted: BTreeSet<(String, String)> = BTreeSet::new();
     for a in &accepted {
         let report = plan.reports.entry(a.name.clone()).or_default();
@@ -404,17 +456,23 @@ pub fn plan(world: &World) -> Plan {
         let report = plan.reports.entry(a.name.clone()).or_default();
         if !report.missing_namespaces.is_empty() {
             // Finding `9eb5fa65fc34`: a namespace it was asked for has no NAD.
-            report
-                .waiting
-                .push(format!("namespace(s) {} do not exist yet", report.missing_namespaces.join(", ")));
+            report.waiting.push(format!(
+                "namespace(s) {} do not exist yet",
+                report.missing_namespaces.join(", ")
+            ));
         }
         for (node, state) in &world.nodes {
             let Some(state) = state else {
-                report.pending_nodes.push(format!("{node}: no readable report from its node agent"));
+                report
+                    .pending_nodes
+                    .push(format!("{node}: no readable report from its node agent"));
                 continue;
             };
             if state.bridge != a.bridge {
-                report.pending_nodes.push(format!("{node}: its agent manages bridge {}, not {}", state.bridge, a.bridge));
+                report.pending_nodes.push(format!(
+                    "{node}: its agent manages bridge {}, not {}",
+                    state.bridge, a.bridge
+                ));
             } else if state.present.contains(&a.spec.id) {
                 report.nodes.push(node.clone());
             } else {
@@ -428,9 +486,14 @@ pub fn plan(world: &World) -> Plan {
             }
         }
         if report.nodes.is_empty() && report.pending_nodes.is_empty() {
-            report.waiting.push("no node agent reports this bridge".into());
+            report
+                .waiting
+                .push("no node agent reports this bridge".into());
         } else if !report.pending_nodes.is_empty() {
-            report.waiting.push(format!("{} node(s) do not carry it yet", report.pending_nodes.len()));
+            report.waiting.push(format!(
+                "{} node(s) do not carry it yet",
+                report.pending_nodes.len()
+            ));
         }
 
         let nads: BTreeSet<&String> = report.nads.iter().collect();
@@ -492,7 +555,13 @@ pub fn attached_nads(pod_namespace: &str, network_status: &str) -> Vec<String> {
     entries
         .iter()
         .filter_map(|e| e["name"].as_str())
-        .map(|n| if n.contains('/') { n.to_string() } else { format!("{pod_namespace}/{n}") })
+        .map(|n| {
+            if n.contains('/') {
+                n.to_string()
+            } else {
+                format!("{pod_namespace}/{n}")
+            }
+        })
         .collect()
 }
 
@@ -500,16 +569,36 @@ pub fn attached_nads(pod_namespace: &str, network_status: &str) -> Vec<String> {
 pub fn status(previous: &VlanStatus, report: &Report, generation: i64, now: &Time) -> VlanStatus {
     let ready = report.problems.is_empty() && report.waiting.is_empty();
     let ready_cond = if ready {
-        cond(crd::conditions::READY, "True", "Ready", "NADs in every allowed namespace and every node carries the VLAN")
+        cond(
+            crd::conditions::READY,
+            "True",
+            "Ready",
+            "NADs in every allowed namespace and every node carries the VLAN",
+        )
     } else if !report.problems.is_empty() {
-        cond(crd::conditions::READY, "False", "Rejected", &report.problems.join("; "))
+        cond(
+            crd::conditions::READY,
+            "False",
+            "Rejected",
+            &report.problems.join("; "),
+        )
     } else {
-        cond(crd::conditions::READY, "False", "Waiting", &report.waiting.join("; "))
+        cond(
+            crd::conditions::READY,
+            "False",
+            "Waiting",
+            &report.waiting.join("; "),
+        )
     };
     let degraded_cond = if report.problems.is_empty() {
         cond(crd::conditions::DEGRADED, "False", "AsExpected", "")
     } else {
-        cond(crd::conditions::DEGRADED, "True", "Rejected", &report.problems.join("; "))
+        cond(
+            crd::conditions::DEGRADED,
+            "True",
+            "Rejected",
+            &report.problems.join("; "),
+        )
     };
 
     let carry = |mut c: Condition| {
@@ -542,7 +631,9 @@ fn cond(type_: &str, status: &str, reason: &str, message: &str) -> Condition {
         status: status.into(),
         reason: reason.into(),
         message: message.into(),
-        last_transition_time: Time(chrono::DateTime::from_timestamp(0, 0).expect("the epoch is a valid time")),
+        last_transition_time: Time(
+            chrono::DateTime::from_timestamp(0, 0).expect("the epoch is a valid time"),
+        ),
         observed_generation: None,
     }
 }

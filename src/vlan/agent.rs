@@ -33,9 +33,9 @@ use serde_json::json;
 use tracing::{info, warn};
 
 use super::crd::Vlan;
-use crate::device::NodeDevice;
 use super::netlink::{self, Netlink};
 use super::{accept, NodeState, DEFAULT_PVID, NODE_STATE_ANNOTATION};
+use crate::device::NodeDevice;
 use crate::metrics::{FailureReason, Metrics};
 
 /// sysfs's view of the links (the agent is host-networked).
@@ -55,7 +55,10 @@ pub fn wanted(vlans: &[Vlan], bridge: &str) -> Vec<Wanted> {
     accepted
         .into_iter()
         .filter(|a| a.bridge == bridge)
-        .map(|a| Wanted { vid: a.spec.id, uplink: a.spec.uplink.filter(|u| !u.is_empty()) })
+        .map(|a| Wanted {
+            vid: a.spec.id,
+            uplink: a.spec.uplink.filter(|u| !u.is_empty()),
+        })
         .collect()
 }
 
@@ -78,17 +81,27 @@ pub struct Actions {
 }
 
 /// The ports each wanted VLAN goes on (`Err`: why it cannot be placed).
-fn targets<'a>(w: &Wanted, ports: &'a BTreeMap<String, Port>, bridge: &str) -> Result<Vec<&'a String>, String> {
+fn targets<'a>(
+    w: &Wanted,
+    ports: &'a BTreeMap<String, Port>,
+    bridge: &str,
+) -> Result<Vec<&'a String>, String> {
     match &w.uplink {
         // A named port must leave the node too: a veth or tap is another
         // workload's port, and tagging it would put that pod on this VLAN.
         Some(u) => match ports.get_key_value(u) {
             Some((name, p)) if p.uplink => Ok(vec![name]),
-            Some(_) => Err(format!("uplink {u} on bridge {bridge} is not a NIC or bond")),
+            Some(_) => Err(format!(
+                "uplink {u} on bridge {bridge} is not a NIC or bond"
+            )),
             None => Err(format!("uplink {u} is not a port of bridge {bridge}")),
         },
         None => {
-            let ups: Vec<&String> = ports.iter().filter(|(_, p)| p.uplink).map(|(n, _)| n).collect();
+            let ups: Vec<&String> = ports
+                .iter()
+                .filter(|(_, p)| p.uplink)
+                .map(|(n, _)| n)
+                .collect();
             if ups.is_empty() {
                 Err(format!("no uplink port (NIC or bond) on bridge {bridge}"))
             } else {
@@ -126,9 +139,12 @@ pub fn actions(
         }
     }
     for (port, vids) in owned {
-        let Some(current) = ports.get(port) else { continue };
+        let Some(current) = ports.get(port) else {
+            continue;
+        };
         for v in vids {
-            if *v != DEFAULT_PVID && current.vids.contains(v) && !keep.contains(&(port.clone(), *v)) {
+            if *v != DEFAULT_PVID && current.vids.contains(v) && !keep.contains(&(port.clone(), *v))
+            {
                 out.del.push((port.clone(), *v));
             }
         }
@@ -145,7 +161,11 @@ pub fn owned_after(
     ports: &BTreeMap<String, Port>,
 ) -> BTreeMap<String, BTreeSet<u16>> {
     let mut out: BTreeMap<String, BTreeSet<u16>> = BTreeMap::new();
-    for (p, v) in owned.iter().flat_map(|(p, vs)| vs.iter().map(move |v| (p, *v))).chain(added.iter().map(|(p, v)| (p, *v))) {
+    for (p, v) in owned
+        .iter()
+        .flat_map(|(p, vs)| vs.iter().map(move |v| (p, *v)))
+        .chain(added.iter().map(|(p, v)| (p, *v)))
+    {
         if v == DEFAULT_PVID || removed.contains(&(p.clone(), v)) {
             continue;
         }
@@ -163,7 +183,8 @@ pub fn present(wanted: &[Wanted], ports: &BTreeMap<String, Port>, bridge: &str) 
         .filter(|w| {
             // VLAN 1 is the ports' PVID already.
             w.vid == DEFAULT_PVID
-                || targets(w, ports, bridge).is_ok_and(|ps| ps.iter().all(|p| ports[*p].vids.contains(&w.vid)))
+                || targets(w, ports, bridge)
+                    .is_ok_and(|ps| ps.iter().all(|p| ports[*p].vids.contains(&w.vid)))
         })
         .map(|w| w.vid)
         .collect();
@@ -173,23 +194,47 @@ pub fn present(wanted: &[Wanted], ports: &BTreeMap<String, Port>, bridge: &str) 
 }
 
 /// The bridge's ports, from the netlink dump and sysfs.
-fn read_ports(nl: &mut Netlink, sys: &Path, bridge_index: i32) -> std::io::Result<BTreeMap<String, Port>> {
+fn read_ports(
+    nl: &mut Netlink,
+    sys: &Path,
+    bridge_index: i32,
+) -> std::io::Result<BTreeMap<String, Port>> {
     Ok(nl
         .port_vlans()?
         .into_iter()
-        .filter(|(index, p)| *index != bridge_index && p.master == Some(bridge_index) && !p.name.is_empty())
+        .filter(|(index, p)| {
+            *index != bridge_index && p.master == Some(bridge_index) && !p.name.is_empty()
+        })
         .map(|(index, p)| {
             let uplink = netlink::is_uplink(sys, &p.name);
-            (p.name, Port { index, uplink, vids: p.vids })
+            (
+                p.name,
+                Port {
+                    index,
+                    uplink,
+                    vids: p.vids,
+                },
+            )
         })
         .collect())
 }
 
 /// One pass against the bridge. Blocking (netlink); run off the runtime.
-pub fn apply(sys: &Path, bridge: &str, wanted: &[Wanted], owned: &BTreeMap<String, BTreeSet<u16>>) -> NodeState {
-    let mut state = NodeState { bridge: bridge.to_string(), ..Default::default() };
+pub fn apply(
+    sys: &Path,
+    bridge: &str,
+    wanted: &[Wanted],
+    owned: &BTreeMap<String, BTreeSet<u16>>,
+) -> NodeState {
+    let mut state = NodeState {
+        bridge: bridge.to_string(),
+        ..Default::default()
+    };
     // Until the bridge is read, what we owned stays ours.
-    state.owned = owned.iter().map(|(p, v)| (p.clone(), v.iter().copied().collect())).collect();
+    state.owned = owned
+        .iter()
+        .map(|(p, v)| (p.clone(), v.iter().copied().collect()))
+        .collect();
 
     let bridge_index = match netlink::ifindex(sys, bridge) {
         Ok(i) => i,
@@ -240,7 +285,9 @@ pub fn apply(sys: &Path, bridge: &str, wanted: &[Wanted], owned: &BTreeMap<Strin
             }
             Err(e) => {
                 warn!(%port, vid, error = %e, "adding VLAN failed");
-                state.problems.insert(*vid, format!("adding to {port}: {e}"));
+                state
+                    .problems
+                    .insert(*vid, format!("adding to {port}: {e}"));
             }
         }
     }
@@ -264,7 +311,10 @@ pub fn apply(sys: &Path, bridge: &str, wanted: &[Wanted], owned: &BTreeMap<Strin
             for (p, v) in &added {
                 owned_now.entry(p.clone()).or_default().insert(*v);
             }
-            state.owned = owned_now.into_iter().map(|(p, v)| (p, v.into_iter().collect())).collect();
+            state.owned = owned_now
+                .into_iter()
+                .map(|(p, v)| (p, v.into_iter().collect()))
+                .collect();
             return state;
         }
     };
@@ -281,7 +331,12 @@ pub fn owned_from(annotation: Option<&str>, bridge: &str) -> BTreeMap<String, BT
     annotation
         .and_then(|a| serde_json::from_str::<NodeState>(a).ok())
         .filter(|s| s.bridge == bridge)
-        .map(|s| s.owned.into_iter().map(|(p, v)| (p, v.into_iter().collect())).collect())
+        .map(|s| {
+            s.owned
+                .into_iter()
+                .map(|(p, v)| (p, v.into_iter().collect()))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -299,7 +354,10 @@ pub async fn run(client: Client, settings: Settings, metrics: Arc<Metrics>) -> a
     let vlans: Api<Vlan> = Api::all(client.clone());
     let devices: Api<NodeDevice> = Api::all(client.clone());
     let nodes: Api<Node> = Api::all(client.clone());
-    let mut triggers = super::controller::changes(vec![super::controller::watch(vlans.clone()), super::controller::watch(devices)]);
+    let mut triggers = super::controller::changes(vec![
+        super::controller::watch(vlans.clone()),
+        super::controller::watch(devices),
+    ]);
     info!(bridge = %settings.bridge, node = %settings.node, "starting VLAN node agent");
     metrics.set_ready();
 
@@ -308,10 +366,17 @@ pub async fn run(client: Client, settings: Settings, metrics: Arc<Metrics>) -> a
         let vlan_result = pass(&vlans, &nodes, &settings).await;
         let device_result = crate::device::reconcile(&client, &settings.node, &settings.sys).await;
         match (vlan_result, device_result) {
-            (Ok(()), Ok(())) => metrics.record_success(chrono::Utc::now().timestamp(), started.elapsed().as_micros() as u64),
+            (Ok(()), Ok(())) => metrics.record_success(
+                chrono::Utc::now().timestamp(),
+                started.elapsed().as_micros() as u64,
+            ),
             (vlan, device) => {
-                if let Err(e) = vlan { warn!(error = %e, "VLAN pass failed"); }
-                if let Err(e) = device { warn!(error = %e, "NIC settings pass failed"); }
+                if let Err(e) = vlan {
+                    warn!(error = %e, "VLAN pass failed");
+                }
+                if let Err(e) = device {
+                    warn!(error = %e, "NIC settings pass failed");
+                }
                 metrics.record_failure(FailureReason::Kube, started.elapsed().as_micros() as u64);
             }
         }
@@ -323,13 +388,22 @@ async fn pass(vlans: &Api<Vlan>, nodes: &Api<Node>, s: &Settings) -> Result<(), 
     let list = vlans.list(&Default::default()).await?.items;
     let want = wanted(&list, &s.bridge);
     let node = nodes.get(&s.node).await?;
-    let previous = node.metadata.annotations.as_ref().and_then(|a| a.get(NODE_STATE_ANNOTATION)).cloned();
+    let previous = node
+        .metadata
+        .annotations
+        .as_ref()
+        .and_then(|a| a.get(NODE_STATE_ANNOTATION))
+        .cloned();
     let owned = owned_from(previous.as_deref(), &s.bridge);
 
     let (sys, bridge) = (s.sys.clone(), s.bridge.clone());
     let state = tokio::task::spawn_blocking(move || apply(&sys, &bridge, &want, &owned))
         .await
-        .unwrap_or_else(|e| NodeState { bridge: s.bridge.clone(), error: Some(format!("agent pass panicked: {e}")), ..Default::default() });
+        .unwrap_or_else(|e| NodeState {
+            bridge: s.bridge.clone(),
+            error: Some(format!("agent pass panicked: {e}")),
+            ..Default::default()
+        });
     if let Some(e) = &state.error {
         warn!(error = %e, "bridge not in the wanted state");
     }
@@ -337,7 +411,9 @@ async fn pass(vlans: &Api<Vlan>, nodes: &Api<Node>, s: &Settings) -> Result<(), 
     let text = serde_json::to_string(&state).map_err(kube::Error::SerdeError)?;
     if previous.as_deref() != Some(text.as_str()) {
         let patch = json!({"metadata": {"annotations": {NODE_STATE_ANNOTATION: text}}});
-        nodes.patch(&s.node, &PatchParams::default(), &Patch::Merge(&patch)).await?;
+        nodes
+            .patch(&s.node, &PatchParams::default(), &Patch::Merge(&patch))
+            .await?;
     }
     Ok(())
 }
@@ -347,7 +423,11 @@ mod tests {
     use super::*;
 
     fn port(index: i32, uplink: bool, vids: &[u16]) -> Port {
-        Port { index, uplink, vids: vids.iter().copied().collect() }
+        Port {
+            index,
+            uplink,
+            vids: vids.iter().copied().collect(),
+        }
     }
 
     fn w(vid: u16) -> Wanted {
@@ -364,13 +444,19 @@ mod tests {
     }
 
     fn owned(entries: &[(&str, &[u16])]) -> BTreeMap<String, BTreeSet<u16>> {
-        entries.iter().map(|(p, v)| (p.to_string(), v.iter().copied().collect())).collect()
+        entries
+            .iter()
+            .map(|(p, v)| (p.to_string(), v.iter().copied().collect()))
+            .collect()
     }
 
     #[test]
     fn a_vlan_goes_on_every_uplink_and_never_on_a_pods_port() {
         let a = actions(&[w(10)], &ports(), &owned(&[]), "stormbr0");
-        assert_eq!(a.add, vec![("bond0".to_string(), 10), ("eth0".to_string(), 10)]);
+        assert_eq!(
+            a.add,
+            vec![("bond0".to_string(), 10), ("eth0".to_string(), 10)]
+        );
         assert!(a.del.is_empty() && a.problems.is_empty());
     }
 
@@ -378,7 +464,10 @@ mod tests {
     fn a_named_uplink_is_the_only_port_used() {
         let mut x = w(10);
         x.uplink = Some("eth0".into());
-        assert_eq!(actions(&[x.clone()], &ports(), &owned(&[]), "br").add, vec![("eth0".to_string(), 10)]);
+        assert_eq!(
+            actions(&[x.clone()], &ports(), &owned(&[]), "br").add,
+            vec![("eth0".to_string(), 10)]
+        );
         x.uplink = Some("eth9".into());
         let a = actions(&[x], &ports(), &owned(&[]), "br");
         assert!(a.add.is_empty());
@@ -389,18 +478,28 @@ mod tests {
     #[test]
     fn a_named_uplink_that_is_a_pods_port_is_rejected() {
         let ps = ports();
-        let (pod_port, _) = ps.iter().find(|(_, p)| !p.uplink).expect("fixture has a pod port");
+        let (pod_port, _) = ps
+            .iter()
+            .find(|(_, p)| !p.uplink)
+            .expect("fixture has a pod port");
         let mut x = w(10);
         x.uplink = Some(pod_port.clone());
         let a = actions(&[x.clone()], &ps, &owned(&[]), "br");
         assert!(a.add.is_empty(), "a pod's port was tagged: {:?}", a.add);
-        assert_eq!(a.problems[&10], format!("uplink {pod_port} on bridge br is not a NIC or bond"));
-        assert!(present(&[x], &ps, "br").is_empty(), "reported present on a pod's port");
+        assert_eq!(
+            a.problems[&10],
+            format!("uplink {pod_port} on bridge br is not a NIC or bond")
+        );
+        assert!(
+            present(&[x], &ps, "br").is_empty(),
+            "reported present on a pod's port"
+        );
     }
 
     #[test]
     fn no_uplink_is_a_problem_not_a_guess() {
-        let only_veth: BTreeMap<String, Port> = [("veth1".to_string(), port(9, false, &[1]))].into();
+        let only_veth: BTreeMap<String, Port> =
+            [("veth1".to_string(), port(9, false, &[1]))].into();
         let a = actions(&[w(10)], &only_veth, &owned(&[]), "br");
         assert!(a.add.is_empty());
         assert!(a.problems[&10].contains("no uplink port"));
@@ -433,7 +532,10 @@ mod tests {
         let mine = owned(&[("eth0", &[10, 20]), ("bond0", &[10])]);
         let a = actions(&[w(20)], &p, &mine, "br");
         assert!(a.add.is_empty());
-        assert_eq!(a.del, vec![("bond0".to_string(), 10), ("eth0".to_string(), 10)]);
+        assert_eq!(
+            a.del,
+            vec![("bond0".to_string(), 10), ("eth0".to_string(), 10)]
+        );
     }
 
     #[test]
@@ -441,7 +543,13 @@ mod tests {
         let a = actions(&[w(1)], &ports(), &owned(&[("eth0", &[1])]), "br");
         assert_eq!(a, Actions::default());
         assert_eq!(present(&[w(1)], &ports(), "br"), vec![1]);
-        assert!(owned_after(&owned(&[("eth0", &[1])]), &[("eth0".into(), 1)], &[], &ports()).is_empty());
+        assert!(owned_after(
+            &owned(&[("eth0", &[1])]),
+            &[("eth0".into(), 1)],
+            &[],
+            &ports()
+        )
+        .is_empty());
     }
 
     #[test]
@@ -463,9 +571,16 @@ mod tests {
 
     #[test]
     fn the_owned_list_survives_a_restart_only_for_the_same_bridge() {
-        let s = NodeState { bridge: "stormbr0".into(), owned: [("eth0".to_string(), vec![10])].into(), ..Default::default() };
+        let s = NodeState {
+            bridge: "stormbr0".into(),
+            owned: [("eth0".to_string(), vec![10])].into(),
+            ..Default::default()
+        };
         let text = serde_json::to_string(&s).unwrap();
-        assert_eq!(owned_from(Some(&text), "stormbr0"), owned(&[("eth0", &[10])]));
+        assert_eq!(
+            owned_from(Some(&text), "stormbr0"),
+            owned(&[("eth0", &[10])])
+        );
         assert!(owned_from(Some(&text), "br1").is_empty());
         assert!(owned_from(Some("junk"), "stormbr0").is_empty());
         assert!(owned_from(None, "stormbr0").is_empty());

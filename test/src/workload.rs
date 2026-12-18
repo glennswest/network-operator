@@ -18,7 +18,9 @@ use tokio::net::{TcpListener, TcpStream};
 /// rustkube-node sets to the container's (rustkube-node#320).
 pub fn own_name() -> String {
     let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    var(crate::objects::POD_NAME_ENV).or_else(|| var("HOSTNAME")).unwrap_or_else(|| "unknown".into())
+    var(crate::objects::POD_NAME_ENV)
+        .or_else(|| var("HOSTNAME"))
+        .unwrap_or_else(|| "unknown".into())
 }
 
 /// Serve until SIGTERM (exit 0). Exits 2 if it cannot listen.
@@ -73,7 +75,9 @@ pub async fn serve(port: u16) -> i32 {
 pub fn connect_target(head: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(head);
     let path = text.lines().next()?.split_whitespace().nth(1)?;
-    path.strip_prefix("/connect/").filter(|t| !t.is_empty()).map(str::to_string)
+    path.strip_prefix("/connect/")
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
 }
 
 /// Probe `target` from this pod: `reached <name>` or `unreachable <why>`.
@@ -95,15 +99,25 @@ pub async fn probe(addr: SocketAddr, timeout: Duration) -> Result<(String, Durat
 }
 
 /// One HTTP GET of `path` to `addr`: the reply's body, and the round trip.
-pub async fn get(addr: SocketAddr, path: &str, timeout: Duration) -> Result<(String, Duration), String> {
+pub async fn get(
+    addr: SocketAddr,
+    path: &str,
+    timeout: Duration,
+) -> Result<(String, Duration), String> {
     let t = Instant::now();
     let fut = async {
-        let mut s = TcpStream::connect(addr).await.map_err(|e| format!("connect {addr}: {e}"))?;
-        s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes())
+        let mut s = TcpStream::connect(addr)
             .await
-            .map_err(|e| format!("write {addr}: {e}"))?;
+            .map_err(|e| format!("connect {addr}: {e}"))?;
+        s.write_all(
+            format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .await
+        .map_err(|e| format!("write {addr}: {e}"))?;
         let mut out = Vec::new();
-        s.read_to_end(&mut out).await.map_err(|e| format!("read {addr}: {e}"))?;
+        s.read_to_end(&mut out)
+            .await
+            .map_err(|e| format!("read {addr}: {e}"))?;
         parse(&out).map_err(|e| format!("{addr}: {e}"))
     };
     match tokio::time::timeout(timeout, fut).await {
@@ -115,7 +129,11 @@ pub async fn get(addr: SocketAddr, path: &str, timeout: Duration) -> Result<(Str
 
 /// Probe until the answer satisfies `want`, or `deadline`. Returns the last
 /// answer that did, or the last error.
-pub async fn probe_until(addr: SocketAddr, deadline: Instant, want: impl Fn(&str) -> bool) -> Result<(String, Duration), String> {
+pub async fn probe_until(
+    addr: SocketAddr,
+    deadline: Instant,
+    want: impl Fn(&str) -> bool,
+) -> Result<(String, Duration), String> {
     loop {
         let last = match probe(addr, Duration::from_secs(3)).await {
             Ok((n, d)) if want(&n) => return Ok((n, d)),
@@ -152,21 +170,30 @@ mod tests {
 
     #[test]
     fn replies_parse_to_the_pod_name() {
-        assert_eq!(parse(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\npod-a\n").unwrap(), "pod-a");
+        assert_eq!(
+            parse(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\npod-a\n").unwrap(),
+            "pod-a"
+        );
         assert!(parse(b"HTTP/1.1 503 Service Unavailable\r\n\r\n").is_err());
         assert!(parse(b"garbage").is_err());
     }
 
     #[test]
     fn addresses_take_both_families() {
-        assert_eq!(addr("10.244.0.7", 8080).unwrap().to_string(), "10.244.0.7:8080");
+        assert_eq!(
+            addr("10.244.0.7", 8080).unwrap().to_string(),
+            "10.244.0.7:8080"
+        );
         assert_eq!(addr("fd00::7", 80).unwrap().to_string(), "[fd00::7]:80");
         assert!(addr("pod-a", 80).is_err());
     }
 
     #[test]
     fn connect_requests_name_their_target() {
-        assert_eq!(connect_target(b"GET /connect/10.250.0.2:8080 HTTP/1.1\r\n\r\n").as_deref(), Some("10.250.0.2:8080"));
+        assert_eq!(
+            connect_target(b"GET /connect/10.250.0.2:8080 HTTP/1.1\r\n\r\n").as_deref(),
+            Some("10.250.0.2:8080")
+        );
         assert_eq!(connect_target(b"GET / HTTP/1.1\r\n\r\n"), None);
         assert_eq!(connect_target(b"GET /connect/ HTTP/1.1\r\n\r\n"), None);
         assert_eq!(connect_target(b""), None);
@@ -174,24 +201,44 @@ mod tests {
 
     #[tokio::test]
     async fn a_workload_probes_another_on_request() {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         tokio::spawn(serve(port));
         let a = addr("127.0.0.1", port).unwrap();
-        probe_until(a, Instant::now() + Duration::from_secs(5), |_| true).await.unwrap();
-        let (body, _) = get(a, &format!("/connect/127.0.0.1:{port}"), Duration::from_secs(5)).await.unwrap();
+        probe_until(a, Instant::now() + Duration::from_secs(5), |_| true)
+            .await
+            .unwrap();
+        let (body, _) = get(
+            a,
+            &format!("/connect/127.0.0.1:{port}"),
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
         assert_eq!(body, format!("reached {}", own_name()));
         // Port 1 on loopback: nothing listens.
-        let (body, _) = get(a, "/connect/127.0.0.1:1", Duration::from_secs(5)).await.unwrap();
+        let (body, _) = get(a, "/connect/127.0.0.1:1", Duration::from_secs(5))
+            .await
+            .unwrap();
         assert!(body.starts_with("unreachable"), "{body}");
     }
 
     #[tokio::test]
     async fn serve_and_probe_round_trip() {
         // Find a free port, then serve on it.
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         tokio::spawn(serve(port));
         let a = addr("127.0.0.1", port).unwrap();
-        let (name, _) = probe_until(a, Instant::now() + Duration::from_secs(5), |_| true).await.unwrap();
+        let (name, _) = probe_until(a, Instant::now() + Duration::from_secs(5), |_| true)
+            .await
+            .unwrap();
         assert_eq!(name, own_name());
     }
 }

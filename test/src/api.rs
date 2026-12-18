@@ -75,7 +75,9 @@ impl Api {
         }
         let mut b = reqwest::Client::builder().timeout(Duration::from_secs(20));
         b = match &env.ca {
-            Some(pem) => b.add_root_certificate(reqwest::Certificate::from_pem(pem).map_err(|e| format!("ca.crt: {e}"))?),
+            Some(pem) => b.add_root_certificate(
+                reqwest::Certificate::from_pem(pem).map_err(|e| format!("ca.crt: {e}"))?,
+            ),
             None => b.danger_accept_invalid_certs(true),
         };
         Ok(Api {
@@ -87,7 +89,12 @@ impl Api {
         })
     }
 
-    async fn call(&self, m: Method, path: &str, body: Option<&Value>) -> Result<(u16, Value), Error> {
+    async fn call(
+        &self,
+        m: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<(u16, Value), Error> {
         let mut rq = self.http.request(m.clone(), format!("{}{path}", self.base));
         if let Some(t) = &self.token {
             rq = rq.bearer_auth(t);
@@ -95,7 +102,10 @@ impl Api {
         if let Some(b) = body {
             rq = rq.json(b);
         }
-        let resp = rq.send().await.map_err(|e| Error::Other(format!("{m} {path}: {e}")))?;
+        let resp = rq
+            .send()
+            .await
+            .map_err(|e| Error::Other(format!("{m} {path}: {e}")))?;
         let st = resp.status().as_u16();
         let text = resp.text().await.unwrap_or_default();
         let v = serde_json::from_str(&text).unwrap_or(Value::String(text));
@@ -116,13 +126,21 @@ impl Api {
 
     /// A list's items; `None` when the resource is not served (404).
     pub async fn list(&self, path: &str) -> Result<Option<Vec<Value>>, Error> {
-        Ok(self.get(path).await?.map(|v| v["items"].as_array().cloned().unwrap_or_default()))
+        Ok(self
+            .get(path)
+            .await?
+            .map(|v| v["items"].as_array().cloned().unwrap_or_default()))
     }
 
     pub async fn create(&self, path: &str, body: &Value) -> Result<Value, Error> {
         match self.call(Method::POST, path, Some(body)).await? {
             (st, v) if ok(st) => Ok(v),
-            (st, v) => Err(Error::Other(format!("create {} {}: {st} {}", body["kind"].as_str().unwrap_or("?"), body["metadata"]["name"], msg(&v)))),
+            (st, v) => Err(Error::Other(format!(
+                "create {} {}: {st} {}",
+                body["kind"].as_str().unwrap_or("?"),
+                body["metadata"]["name"],
+                msg(&v)
+            ))),
         }
     }
 
@@ -153,7 +171,11 @@ impl Api {
 
     /// A namespaced collection in the run's namespace: `pods`, `services`, …
     pub fn ns_path(&self, group_version: &str, resource: &str) -> String {
-        let root = if group_version == "v1" { "/api/v1".to_string() } else { format!("/apis/{group_version}") };
+        let root = if group_version == "v1" {
+            "/api/v1".to_string()
+        } else {
+            format!("/apis/{group_version}")
+        };
         format!("{root}/namespaces/{}/{resource}", self.ns)
     }
 
@@ -193,7 +215,11 @@ impl Api {
     /// (rustkube-node#320), and the runner's Job and container are both
     /// `test`, so the name alone finds nothing there.
     pub async fn me(&self, hostname: &str, local_ip: Option<&str>) -> Result<Me, String> {
-        let by_name = if hostname.is_empty() { None } else { self.get(&format!("{}/{hostname}", self.pods())).await? };
+        let by_name = if hostname.is_empty() {
+            None
+        } else {
+            self.get(&format!("{}/{hostname}", self.pods())).await?
+        };
         let pod = match by_name {
             Some(p) => p,
             None => {
@@ -221,8 +247,14 @@ impl Api {
             }
         };
         Ok(Me {
-            pod: pod["metadata"]["name"].as_str().unwrap_or(hostname).to_string(),
-            image: pod["spec"]["containers"][0]["image"].as_str().ok_or("this pod names no image")?.to_string(),
+            pod: pod["metadata"]["name"]
+                .as_str()
+                .unwrap_or(hostname)
+                .to_string(),
+            image: pod["spec"]["containers"][0]["image"]
+                .as_str()
+                .ok_or("this pod names no image")?
+                .to_string(),
             node: pod["spec"]["nodeName"].as_str().map(str::to_string),
             ip: pod["status"]["podIP"].as_str().map(str::to_string),
         })
@@ -239,12 +271,17 @@ impl Api {
                 }
                 let phase = p["status"]["phase"].as_str().unwrap_or("Pending");
                 if matches!(phase, "Succeeded" | "Failed") {
-                    return Err(Error::Other(format!("pod {name} ended ({phase}): {}", why(&p))));
+                    return Err(Error::Other(format!(
+                        "pod {name} ended ({phase}): {}",
+                        why(&p)
+                    )));
                 }
                 last = format!("{phase} {}", why(&p));
             }
             if Instant::now() >= deadline {
-                return Err(Error::Other(format!("pod {name} not ready in time; last: {last}")));
+                return Err(Error::Other(format!(
+                    "pod {name} not ready in time; last: {last}"
+                )));
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -252,7 +289,10 @@ impl Api {
 
     /// This run's workload pods (optionally one app's).
     pub async fn workload_pods(&self, app: Option<&str>) -> Result<Vec<Value>, Error> {
-        Ok(self.list(&format!("{}{}", self.pods(), self.selector(app))).await?.unwrap_or_default())
+        Ok(self
+            .list(&format!("{}{}", self.pods(), self.selector(app)))
+            .await?
+            .unwrap_or_default())
     }
 
     /// Delete every workload object of this run: deployments first (so they
@@ -260,8 +300,15 @@ impl Api {
     /// because the runner's Role may not cover deletecollection everywhere.
     pub async fn cleanup(&self) -> Result<usize, Error> {
         let mut n = 0;
-        for coll in [self.deployments(), self.pods(), self.services(), self.policies()] {
-            let Some(items) = self.list(&format!("{coll}{}", self.selector(None))).await? else { continue };
+        for coll in [
+            self.deployments(),
+            self.pods(),
+            self.services(),
+            self.policies(),
+        ] {
+            let Some(items) = self.list(&format!("{coll}{}", self.selector(None))).await? else {
+                continue;
+            };
             for it in items {
                 if let Some(name) = it["metadata"]["name"].as_str() {
                     self.delete(&format!("{coll}/{name}")).await?;
@@ -275,8 +322,17 @@ impl Api {
     /// Workload objects of this run still listed, by kind.
     pub async fn leftovers(&self) -> Result<Vec<(String, usize)>, Error> {
         let mut out = Vec::new();
-        for (kind, coll) in [("deployments", self.deployments()), ("pods", self.pods()), ("services", self.services()), ("networkpolicies", self.policies())] {
-            let n = self.list(&format!("{coll}{}", self.selector(None))).await?.map(|v| v.len()).unwrap_or(0);
+        for (kind, coll) in [
+            ("deployments", self.deployments()),
+            ("pods", self.pods()),
+            ("services", self.services()),
+            ("networkpolicies", self.policies()),
+        ] {
+            let n = self
+                .list(&format!("{coll}{}", self.selector(None)))
+                .await?
+                .map(|v| v.len())
+                .unwrap_or(0);
             if n > 0 {
                 out.push((kind.to_string(), n));
             }
@@ -289,7 +345,12 @@ impl Api {
     /// served at all.
     pub async fn endpoints_besides(&self, me: &str) -> Result<Option<Vec<String>>, Error> {
         Ok(self.list(&self.cilium_endpoints()).await?.map(|items| {
-            items.iter().filter_map(|e| e["metadata"]["name"].as_str()).filter(|n| *n != me).map(str::to_string).collect()
+            items
+                .iter()
+                .filter_map(|e| e["metadata"]["name"].as_str())
+                .filter(|n| *n != me)
+                .map(str::to_string)
+                .collect()
         }))
     }
 }
@@ -303,13 +364,19 @@ pub fn ready_ip(p: &Value) -> Option<String> {
     if p["status"]["phase"] != "Running" || !p["metadata"]["deletionTimestamp"].is_null() {
         return None;
     }
-    let ready = p["status"]["conditions"].as_array()?.iter().any(|c| c["type"] == "Ready" && c["status"] == "True");
+    let ready = p["status"]["conditions"]
+        .as_array()?
+        .iter()
+        .any(|c| c["type"] == "Ready" && c["status"] == "True");
     let ip = p["status"]["podIP"].as_str().filter(|s| !s.is_empty())?;
     ready.then(|| ip.to_string())
 }
 
 pub fn msg(v: &Value) -> String {
-    let m = v["message"].as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+    let m = v["message"]
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| v.to_string());
     m.chars().take(300).collect()
 }
 
@@ -328,7 +395,9 @@ pub fn why(p: &Value) -> String {
 pub fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -343,10 +412,16 @@ pub fn enc(s: &str) -> String {
 pub fn pick_me<'a>(items: &'a [Value], local_ip: Option<&str>) -> Option<&'a Value> {
     let cands: Vec<&Value> = items
         .iter()
-        .filter(|p| p["metadata"]["labels"][WORKLOAD_LABEL].is_null() && p["metadata"]["deletionTimestamp"].is_null())
+        .filter(|p| {
+            p["metadata"]["labels"][WORKLOAD_LABEL].is_null()
+                && p["metadata"]["deletionTimestamp"].is_null()
+        })
         .collect();
     if let Some(ip) = local_ip {
-        if let Some(p) = cands.iter().find(|p| p["status"]["podIP"].as_str() == Some(ip)) {
+        if let Some(p) = cands
+            .iter()
+            .find(|p| p["status"]["podIP"].as_str() == Some(ip))
+        {
             return Some(p);
         }
     }
@@ -360,7 +435,13 @@ pub fn pick_me<'a>(items: &'a [Value], local_ip: Option<&str>) -> Option<&'a Val
 pub fn pod_ips(items: &[Value]) -> String {
     items
         .iter()
-        .map(|p| format!("{}={}", p["metadata"]["name"].as_str().unwrap_or("?"), p["status"]["podIP"].as_str().unwrap_or("none")))
+        .map(|p| {
+            format!(
+                "{}={}",
+                p["metadata"]["name"].as_str().unwrap_or("?"),
+                p["status"]["podIP"].as_str().unwrap_or("none")
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -391,21 +472,46 @@ mod tests {
             }
             p
         };
-        let items = vec![pod("w-a", "10.0.0.9", true), pod("test-x7k2p", "10.0.0.5", false), pod("other", "10.0.0.6", false)];
-        assert_eq!(pick_me(&items, Some("10.0.0.5")).unwrap()["metadata"]["name"], "test-x7k2p");
-        assert!(pick_me(&items, Some("10.0.0.9")).is_none(), "a workload is never this pod");
-        assert!(pick_me(&items, Some("10.0.0.77")).is_none(), "two candidates, no match: no guess");
-        assert!(pick_me(&items, None).is_none(), "two candidates and no address: no guess");
-        assert_eq!(pick_me(&items[..2], None).unwrap()["metadata"]["name"], "test-x7k2p");
+        let items = vec![
+            pod("w-a", "10.0.0.9", true),
+            pod("test-x7k2p", "10.0.0.5", false),
+            pod("other", "10.0.0.6", false),
+        ];
+        assert_eq!(
+            pick_me(&items, Some("10.0.0.5")).unwrap()["metadata"]["name"],
+            "test-x7k2p"
+        );
+        assert!(
+            pick_me(&items, Some("10.0.0.9")).is_none(),
+            "a workload is never this pod"
+        );
+        assert!(
+            pick_me(&items, Some("10.0.0.77")).is_none(),
+            "two candidates, no match: no guess"
+        );
+        assert!(
+            pick_me(&items, None).is_none(),
+            "two candidates and no address: no guess"
+        );
+        assert_eq!(
+            pick_me(&items[..2], None).unwrap()["metadata"]["name"],
+            "test-x7k2p"
+        );
         // The runner's namespace: this Job's pod alone, its podIP not the
         // address the container sends from (stormcos test machines).
-        assert_eq!(pick_me(&items[..2], Some("10.173.45.138")).unwrap()["metadata"]["name"], "test-x7k2p");
+        assert_eq!(
+            pick_me(&items[..2], Some("10.173.45.138")).unwrap()["metadata"]["name"],
+            "test-x7k2p"
+        );
         assert_eq!(pod_ips(&items[1..2]), "test-x7k2p=10.0.0.5");
     }
 
     #[test]
     fn selectors_are_encoded() {
-        assert_eq!(enc("storm.io/test-run=r1,a"), "storm.io%2Ftest-run%3Dr1%2Ca");
+        assert_eq!(
+            enc("storm.io/test-run=r1,a"),
+            "storm.io%2Ftest-run%3Dr1%2Ca"
+        );
     }
 
     #[test]

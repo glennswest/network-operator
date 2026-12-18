@@ -20,7 +20,10 @@ fn containers(docs: &[Value]) -> Vec<(String, Value)> {
             continue;
         }
         let name = format!("{kind}/{}", d["metadata"]["name"].as_str().unwrap_or("?"));
-        for c in d["spec"]["template"]["spec"]["containers"].as_sequence().unwrap() {
+        for c in d["spec"]["template"]["spec"]["containers"]
+            .as_sequence()
+            .unwrap()
+        {
             out.push((name.clone(), c.clone()));
         }
     }
@@ -44,15 +47,27 @@ fn the_stormcos_manifest_never_runs_the_cilium_controller() {
     assert_eq!(cs.len(), 2, "the VLAN controller and its agent");
     for (owner, c) in &cs {
         let a = args(c);
-        let ok = a == ["run", "--controllers", "vlan"] || a.first().map(String::as_str) == Some("node-agent");
-        assert!(ok, "{owner} runs {a:?}: on stormcos only `run --controllers vlan` or `node-agent`");
+        let ok = a == ["run", "--controllers", "vlan"]
+            || a.first().map(String::as_str) == Some("node-agent");
+        assert!(
+            ok,
+            "{owner} runs {a:?}: on stormcos only `run --controllers vlan` or `node-agent`"
+        );
         // The golden by name, run from where the golden puts the binary.
         assert_eq!(c["image"].as_str(), Some("network-operator"), "{owner}");
-        assert_eq!(c["command"][0].as_str(), Some("/usr/sbin/network-operator"), "{owner}");
+        assert_eq!(
+            c["command"][0].as_str(),
+            Some("/usr/sbin/network-operator"),
+            "{owner}"
+        );
     }
     for doc in &d {
         if let Some(ns) = doc["metadata"]["namespace"].as_str() {
-            assert_eq!(ns, "network-operator", "{:?} must not land in {ns}", doc["metadata"]["name"]);
+            assert_eq!(
+                ns, "network-operator",
+                "{:?} must not land in {ns}",
+                doc["metadata"]["name"]
+            );
         }
     }
 }
@@ -64,14 +79,30 @@ fn the_stormcos_manifest_is_the_vlan_manifest() {
     let ids = |text: &str| -> Vec<String> {
         docs(text)
             .iter()
-            .map(|d| format!("{}/{}", d["kind"].as_str().unwrap(), d["metadata"]["name"].as_str().unwrap()))
+            .map(|d| {
+                format!(
+                    "{}/{}",
+                    d["kind"].as_str().unwrap(),
+                    d["metadata"]["name"].as_str().unwrap()
+                )
+            })
             .collect()
     };
-    assert_eq!(ids(include_str!("../deploy/stormcos/vlan.yaml")), ids(include_str!("../deploy/vlan.yaml")));
+    assert_eq!(
+        ids(include_str!("../deploy/stormcos/vlan.yaml")),
+        ids(include_str!("../deploy/vlan.yaml"))
+    );
     let rules = |text: &str| -> Vec<Value> {
-        docs(text).into_iter().filter(|d| d["kind"] == "ClusterRole").map(|d| d["rules"].clone()).collect()
+        docs(text)
+            .into_iter()
+            .filter(|d| d["kind"] == "ClusterRole")
+            .map(|d| d["rules"].clone())
+            .collect()
     };
-    assert_eq!(rules(include_str!("../deploy/stormcos/vlan.yaml")), rules(include_str!("../deploy/vlan.yaml")));
+    assert_eq!(
+        rules(include_str!("../deploy/stormcos/vlan.yaml")),
+        rules(include_str!("../deploy/vlan.yaml"))
+    );
 }
 
 /// Every `localhost/network-operator:<tag>` names this crate's version, so a
@@ -80,7 +111,10 @@ fn the_stormcos_manifest_is_the_vlan_manifest() {
 fn image_tags_are_the_crate_version() {
     let want = format!("localhost/network-operator:{}", env!("CARGO_PKG_VERSION"));
     for (file, text) in [
-        ("deploy/operator.yaml", include_str!("../deploy/operator.yaml")),
+        (
+            "deploy/operator.yaml",
+            include_str!("../deploy/operator.yaml"),
+        ),
         ("deploy/vlan.yaml", include_str!("../deploy/vlan.yaml")),
     ] {
         let cs = containers(&docs(text));

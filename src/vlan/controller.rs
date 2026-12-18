@@ -29,8 +29,8 @@ use tracing::{info, warn};
 
 use super::crd::{Vlan, VlanSpec};
 use super::{
-    attached_nads, nad, nad_api, plan, record_default_write, status, ExistingNad, NodeState, World, DEFAULT_NETWORKS_ANNOTATION,
-    NETWORK_STATUS_ANNOTATION, NODE_STATE_ANNOTATION,
+    attached_nads, nad, nad_api, plan, record_default_write, status, ExistingNad, NodeState, World,
+    DEFAULT_NETWORKS_ANNOTATION, NETWORK_STATUS_ANNOTATION, NODE_STATE_ANNOTATION,
 };
 use crate::metrics::{FailureReason, Metrics};
 use crate::{apply, status as status_write};
@@ -46,7 +46,11 @@ pub fn watch<K>(api: Api<K>) -> Changes
 where
     K: Resource + Clone + DeserializeOwned + std::fmt::Debug + Send + 'static,
 {
-    Box::pin(watcher(api, watcher::Config::default()).default_backoff().map(|_| ()))
+    Box::pin(
+        watcher(api, watcher::Config::default())
+            .default_backoff()
+            .map(|_| ()),
+    )
 }
 
 pub fn changes(streams: Vec<Changes>) -> Changes {
@@ -65,7 +69,9 @@ pub async fn settle(triggers: &mut Changes, resync: Duration) {
         }
         _ = tokio::time::sleep(resync) => {}
     }
-    while let Ok(Some(())) = tokio::time::timeout(Duration::from_millis(500), triggers.next()).await {}
+    while let Ok(Some(())) = tokio::time::timeout(Duration::from_millis(500), triggers.next()).await
+    {
+    }
 }
 
 /// Run the controller until the process is signalled.
@@ -79,7 +85,10 @@ pub async fn run(client: Client, metrics: Arc<Metrics>) -> anyhow::Result<()> {
     loop {
         let started = Instant::now();
         match pass(&client).await {
-            Ok(()) => metrics.record_success(chrono::Utc::now().timestamp(), started.elapsed().as_micros() as u64),
+            Ok(()) => metrics.record_success(
+                chrono::Utc::now().timestamp(),
+                started.elapsed().as_micros() as u64,
+            ),
             Err(e) => {
                 warn!(error = %e, "VLAN pass failed");
                 metrics.record_failure(FailureReason::Kube, started.elapsed().as_micros() as u64);
@@ -138,7 +147,13 @@ async fn pass(client: &Client) -> Result<(), kube::Error> {
         })
         .collect();
 
-    let world = World { vlans: vlans.clone(), namespaces, nads, nodes, pods };
+    let world = World {
+        vlans: vlans.clone(),
+        namespaces,
+        nads,
+        nodes,
+        pods,
+    };
     let mut plan = plan(&world);
 
     if let Some(e) = nad_api_error {
@@ -172,30 +187,45 @@ async fn pass(client: &Client) -> Result<(), kube::Error> {
         }
     }
     for (ns, value) in &plan.annotate {
-        let v = value.as_ref().map(|s| Value::String(s.clone())).unwrap_or(Value::Null);
+        let v = value
+            .as_ref()
+            .map(|s| Value::String(s.clone()))
+            .unwrap_or(Value::Null);
         let patch = json!({"metadata": {"annotations": {DEFAULT_NETWORKS_ANNOTATION: v}}});
         let previous = world.namespaces.get(ns).cloned().flatten();
-        let result = ns_api.patch(ns, &PatchParams::default(), &Patch::Merge(&patch)).await;
+        let result = ns_api
+            .patch(ns, &PatchParams::default(), &Patch::Merge(&patch))
+            .await;
         // Ready rests on what the namespace carries after the write, not on
         // the write having been sent (finding 9a9978e141ed).
         let observed = match &result {
             Ok(n) => {
                 info!(namespace = %ns, default = ?value, "namespace default VLAN set");
-                Ok(n.annotations().get(DEFAULT_NETWORKS_ANNOTATION).map(String::as_str))
+                Ok(n.annotations()
+                    .get(DEFAULT_NETWORKS_ANNOTATION)
+                    .map(String::as_str))
             }
             Err(e) => {
                 warn!(namespace = %ns, error = %e, "setting the namespace default failed");
                 Err(e.to_string())
             }
         };
-        record_default_write(&mut plan.reports, ns, value.as_deref(), previous.as_deref(), observed);
+        record_default_write(
+            &mut plan.reports,
+            ns,
+            value.as_deref(),
+            previous.as_deref(),
+            observed,
+        );
     }
 
     let now = Time(chrono::Utc::now());
     let reports: BTreeMap<_, _> = plan.reports;
     for v in &vlans {
         let name = v.name_any();
-        let Some(report) = reports.get(&name) else { continue };
+        let Some(report) = reports.get(&name) else {
+            continue;
+        };
         let previous = v.status.clone().unwrap_or_default();
         let next = status(&previous, report, v.metadata.generation.unwrap_or(0), &now);
         if v.status.as_ref() != Some(&next) {

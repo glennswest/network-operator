@@ -50,12 +50,20 @@ impl Cluster {
     /// Pod CIDRs: what was applied, else what the spec asks for.
     pub fn pod_cidrs(&self) -> Vec<IpNet> {
         let s = self.status();
-        cidrs(if s.applied_cluster_network.is_empty() { &self.net.spec.cluster_network } else { &s.applied_cluster_network })
+        cidrs(if s.applied_cluster_network.is_empty() {
+            &self.net.spec.cluster_network
+        } else {
+            &s.applied_cluster_network
+        })
     }
 
     pub fn service_cidrs(&self) -> Vec<IpNet> {
         let s = self.status();
-        cidrs(if s.applied_service_network.is_empty() { &self.net.spec.service_network } else { &s.applied_service_network })
+        cidrs(if s.applied_service_network.is_empty() {
+            &self.net.spec.service_network
+        } else {
+            &s.applied_service_network
+        })
     }
 }
 
@@ -81,14 +89,18 @@ impl Found {
 pub async fn find(api: &Api) -> Found {
     match api.list(NETWORKS).await {
         Err(e) => Found::Unreadable(e),
-        Ok(None) => Found::NotDeployed("requires network-operator: no networks.network.storm.io served on this cluster".into()),
+        Ok(None) => Found::NotDeployed(
+            "requires network-operator: no networks.network.storm.io served on this cluster".into(),
+        ),
         Ok(Some(items)) => pick(items),
     }
 }
 
 /// The `Network` to test: the one named `cluster`, else the only one.
 pub fn pick(items: Vec<serde_json::Value>) -> Found {
-    let named = items.iter().position(|i| i["metadata"]["name"] == NETWORK_NAME);
+    let named = items
+        .iter()
+        .position(|i| i["metadata"]["name"] == NETWORK_NAME);
     let item = match (named, items.len()) {
         (Some(i), _) => items[i].clone(),
         (None, 1) => items[0].clone(),
@@ -97,7 +109,9 @@ pub fn pick(items: Vec<serde_json::Value>) -> Found {
     };
     match serde_json::from_value::<Network>(item) {
         Ok(net) => Found::Read(Box::new(Cluster::new(net))),
-        Err(e) => Found::Broken(format!("the Network object does not parse as network-operator's type: {e}")),
+        Err(e) => Found::Broken(format!(
+            "the Network object does not parse as network-operator's type: {e}"
+        )),
     }
 }
 
@@ -106,7 +120,11 @@ pub fn pick(items: Vec<serde_json::Value>) -> Found {
 pub fn verdict(c: &Cluster) -> Outcome {
     let s = c.status();
     let cond = |t: &str| s.conditions.iter().find(|x| x.type_ == t);
-    let say = |t: &str| cond(t).map(|x| format!("{t}={} ({}: {})", x.status, x.reason, x.message)).unwrap_or_else(|| format!("no {t} condition"));
+    let say = |t: &str| {
+        cond(t)
+            .map(|x| format!("{t}={} ({}: {})", x.status, x.reason, x.message))
+            .unwrap_or_else(|| format!("no {t} condition"))
+    };
     let mut bad = Vec::new();
     if cond(conditions::AVAILABLE).map(|x| x.status.as_str()) != Some("True") {
         bad.push(say(conditions::AVAILABLE));
@@ -116,7 +134,9 @@ pub fn verdict(c: &Cluster) -> Outcome {
     }
     if let (Some(g), o) = (c.net.metadata.generation, s.observed_generation) {
         if o != Some(g) {
-            bad.push(format!("generation {g} not yet observed (observedGeneration {o:?})"));
+            bad.push(format!(
+                "generation {g} not yet observed (observedGeneration {o:?})"
+            ));
         }
     }
     if bad.is_empty() {
@@ -125,7 +145,9 @@ pub fn verdict(c: &Cluster) -> Outcome {
             c.name(),
             s.applied_mode.as_deref().unwrap_or("?"),
             s.applied_version.as_deref().unwrap_or("?"),
-            s.observed_generation.map(|g| g.to_string()).unwrap_or_else(|| "?".into())
+            s.observed_generation
+                .map(|g| g.to_string())
+                .unwrap_or_else(|| "?".into())
         ))
     } else {
         Outcome::Fail(format!("Network {}: {}", c.name(), bad.join("; ")))
@@ -138,7 +160,11 @@ pub fn verdict(c: &Cluster) -> Outcome {
 pub fn consistency(c: &Cluster) -> Outcome {
     let cfg = match &c.cfg {
         Ok(cfg) => cfg,
-        Err(e) => return Outcome::Fail(format!("the spec does not resolve with network-operator's own rules: {e}")),
+        Err(e) => {
+            return Outcome::Fail(format!(
+                "the spec does not resolve with network-operator's own rules: {e}"
+            ))
+        }
     };
     let mut want = NetworkStatus::default();
     applied_from(cfg, &mut want);
@@ -149,12 +175,36 @@ pub fn consistency(c: &Cluster) -> Outcome {
             diff.push(format!("{field} is {g}, the spec resolves to {w}"));
         }
     };
-    cmp("appliedMode", format!("{:?}", got.applied_mode), format!("{:?}", want.applied_mode));
-    cmp("appliedVersion", format!("{:?}", got.applied_version), format!("{:?}", want.applied_version));
-    cmp("appliedDatapath", format!("{:?}", got.applied_datapath), format!("{:?}", want.applied_datapath));
-    cmp("appliedIpam", format!("{:?}", got.applied_ipam), format!("{:?}", want.applied_ipam));
-    cmp("appliedClusterNetwork", format!("{:?}", got.applied_cluster_network), format!("{:?}", want.applied_cluster_network));
-    cmp("appliedServiceNetwork", format!("{:?}", got.applied_service_network), format!("{:?}", want.applied_service_network));
+    cmp(
+        "appliedMode",
+        format!("{:?}", got.applied_mode),
+        format!("{:?}", want.applied_mode),
+    );
+    cmp(
+        "appliedVersion",
+        format!("{:?}", got.applied_version),
+        format!("{:?}", want.applied_version),
+    );
+    cmp(
+        "appliedDatapath",
+        format!("{:?}", got.applied_datapath),
+        format!("{:?}", want.applied_datapath),
+    );
+    cmp(
+        "appliedIpam",
+        format!("{:?}", got.applied_ipam),
+        format!("{:?}", want.applied_ipam),
+    );
+    cmp(
+        "appliedClusterNetwork",
+        format!("{:?}", got.applied_cluster_network),
+        format!("{:?}", want.applied_cluster_network),
+    );
+    cmp(
+        "appliedServiceNetwork",
+        format!("{:?}", got.applied_service_network),
+        format!("{:?}", want.applied_service_network),
+    );
     if diff.is_empty() {
         Outcome::Pass(format!(
             "status.applied* matches the spec: {} / {} / {} IPAM, pods {:?}, services {:?}",
@@ -222,7 +272,11 @@ mod tests {
     fn a_healthy_current_network_passes() {
         let c = cluster(healthy());
         assert!(matches!(verdict(&c), Outcome::Pass(_)), "{:?}", verdict(&c));
-        assert!(matches!(consistency(&c), Outcome::Pass(_)), "{:?}", consistency(&c));
+        assert!(
+            matches!(consistency(&c), Outcome::Pass(_)),
+            "{:?}",
+            consistency(&c)
+        );
     }
 
     #[test]
@@ -256,7 +310,9 @@ mod tests {
     fn the_network_named_cluster_wins_and_absence_is_named() {
         let mut other = network(healthy());
         other["metadata"]["name"] = json!("other");
-        assert!(matches!(pick(vec![other.clone(), network(healthy())]), Found::Read(c) if c.name() == "cluster"));
+        assert!(
+            matches!(pick(vec![other.clone(), network(healthy())]), Found::Read(c) if c.name() == "cluster")
+        );
         assert!(matches!(pick(vec![other.clone()]), Found::Read(c) if c.name() == "other"));
         assert!(matches!(pick(vec![other.clone(), other]), Found::Broken(_)));
         assert!(matches!(pick(vec![]), Found::Broken(_)));

@@ -88,14 +88,21 @@ fn push_nested(buf: &mut Vec<u8>, ty: u16, inner: impl FnOnce(&mut Vec<u8>)) {
 }
 
 /// An rtnetlink link message: header, `ifinfomsg`, attributes.
-fn link_message(ty: u16, flags: u16, seq: u32, family: u8, index: i32, attrs: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+fn link_message(
+    ty: u16,
+    flags: u16,
+    seq: u32,
+    family: u8,
+    index: i32,
+    attrs: impl FnOnce(&mut Vec<u8>),
+) -> Vec<u8> {
     let mut buf = Vec::with_capacity(64);
     buf.extend_from_slice(&0u32.to_ne_bytes()); // length, set below
     buf.extend_from_slice(&ty.to_ne_bytes());
     buf.extend_from_slice(&flags.to_ne_bytes());
     buf.extend_from_slice(&seq.to_ne_bytes());
     buf.extend_from_slice(&0u32.to_ne_bytes()); // port id: the kernel fills it
-    // ifinfomsg: family, pad, type, index, flags, change
+                                                // ifinfomsg: family, pad, type, index, flags, change
     buf.push(family);
     buf.push(0);
     buf.extend_from_slice(&0u16.to_ne_bytes());
@@ -112,32 +119,53 @@ fn link_message(ty: u16, flags: u16, seq: u32, family: u8, index: i32, attrs: im
 /// port (the default `master`).
 pub fn vid_message(add: bool, seq: u32, port_index: i32, vid: u16) -> Vec<u8> {
     let ty = if add { RTM_SETLINK } else { RTM_DELLINK };
-    link_message(ty, NLM_F_REQUEST | NLM_F_ACK, seq, AF_BRIDGE, port_index, |b| {
-        push_nested(b, IFLA_AF_SPEC, |b| {
-            // struct bridge_vlan_info { u16 flags; u16 vid; }; flags 0 = tagged.
-            let mut info = Vec::with_capacity(4);
-            info.extend_from_slice(&0u16.to_ne_bytes());
-            info.extend_from_slice(&vid.to_ne_bytes());
-            push_attr(b, IFLA_BRIDGE_VLAN_INFO, &info);
-        })
-    })
+    link_message(
+        ty,
+        NLM_F_REQUEST | NLM_F_ACK,
+        seq,
+        AF_BRIDGE,
+        port_index,
+        |b| {
+            push_nested(b, IFLA_AF_SPEC, |b| {
+                // struct bridge_vlan_info { u16 flags; u16 vid; }; flags 0 = tagged.
+                let mut info = Vec::with_capacity(4);
+                info.extend_from_slice(&0u16.to_ne_bytes());
+                info.extend_from_slice(&vid.to_ne_bytes());
+                push_attr(b, IFLA_BRIDGE_VLAN_INFO, &info);
+            })
+        },
+    )
 }
 
 /// `ip link set <index> type bridge vlan_filtering 1`.
 pub fn vlan_filtering_message(seq: u32, bridge_index: i32) -> Vec<u8> {
-    link_message(RTM_NEWLINK, NLM_F_REQUEST | NLM_F_ACK, seq, AF_UNSPEC, bridge_index, |b| {
-        push_nested(b, IFLA_LINKINFO, |b| {
-            push_attr(b, IFLA_INFO_KIND, b"bridge\0");
-            push_nested(b, IFLA_INFO_DATA, |b| push_attr(b, IFLA_BR_VLAN_FILTERING, &[1]));
-        })
-    })
+    link_message(
+        RTM_NEWLINK,
+        NLM_F_REQUEST | NLM_F_ACK,
+        seq,
+        AF_UNSPEC,
+        bridge_index,
+        |b| {
+            push_nested(b, IFLA_LINKINFO, |b| {
+                push_attr(b, IFLA_INFO_KIND, b"bridge\0");
+                push_nested(b, IFLA_INFO_DATA, |b| {
+                    push_attr(b, IFLA_BR_VLAN_FILTERING, &[1])
+                });
+            })
+        },
+    )
 }
 
 /// The dump of every bridge port's VLANs.
 pub fn dump_message(seq: u32) -> Vec<u8> {
-    link_message(RTM_GETLINK, NLM_F_REQUEST | NLM_F_DUMP, seq, AF_BRIDGE, 0, |b| {
-        push_attr(b, IFLA_EXT_MASK, &RTEXT_FILTER_BRVLAN.to_ne_bytes())
-    })
+    link_message(
+        RTM_GETLINK,
+        NLM_F_REQUEST | NLM_F_DUMP,
+        seq,
+        AF_BRIDGE,
+        0,
+        |b| push_attr(b, IFLA_EXT_MASK, &RTEXT_FILTER_BRVLAN.to_ne_bytes()),
+    )
 }
 
 /// `ip -d link show dev <index>`: one link, including the driver's TSO cap.
@@ -148,16 +176,23 @@ pub fn get_link_message(seq: u32, index: i32) -> Vec<u8> {
 /// `ip link set dev <index> gso_max_size ... gro_max_size ...` and the IPv4
 /// pair, in one atomic rtnetlink request.
 pub fn big_tcp_message(seq: u32, index: i32, gso: u32, gro: u32) -> Vec<u8> {
-    link_message(RTM_NEWLINK, NLM_F_REQUEST | NLM_F_ACK, seq, AF_UNSPEC, index, |b| {
-        for (ty, value) in [
-            (IFLA_GSO_MAX_SIZE, gso),
-            (IFLA_GRO_MAX_SIZE, gro),
-            (IFLA_GSO_IPV4_MAX_SIZE, gso),
-            (IFLA_GRO_IPV4_MAX_SIZE, gro),
-        ] {
-            push_attr(b, ty, &value.to_ne_bytes());
-        }
-    })
+    link_message(
+        RTM_NEWLINK,
+        NLM_F_REQUEST | NLM_F_ACK,
+        seq,
+        AF_UNSPEC,
+        index,
+        |b| {
+            for (ty, value) in [
+                (IFLA_GSO_MAX_SIZE, gso),
+                (IFLA_GRO_MAX_SIZE, gro),
+                (IFLA_GSO_IPV4_MAX_SIZE, gso),
+                (IFLA_GRO_IPV4_MAX_SIZE, gro),
+            ] {
+                push_attr(b, ty, &value.to_ne_bytes());
+            }
+        },
+    )
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -172,7 +207,9 @@ pub struct LinkLimits {
 pub fn link_limits(buf: &[u8]) -> LinkLimits {
     let mut out = LinkLimits::default();
     for (ty, value) in attrs(buf) {
-        if value.len() != 4 { continue }
+        if value.len() != 4 {
+            continue;
+        }
         let n = u32::from_ne_bytes(value.try_into().unwrap());
         match ty {
             IFLA_GSO_MAX_SIZE => out.gso_max_size = Some(n),
@@ -190,9 +227,18 @@ pub fn link_limits(buf: &[u8]) -> LinkLimits {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reply<'a> {
     /// `NLMSG_ERROR`: 0 is an ACK, else a negative errno.
-    Error { seq: u32, errno: i32 },
-    Done { seq: u32 },
-    Link { seq: u32, index: i32, attrs: &'a [u8] },
+    Error {
+        seq: u32,
+        errno: i32,
+    },
+    Done {
+        seq: u32,
+    },
+    Link {
+        seq: u32,
+        index: i32,
+        attrs: &'a [u8],
+    },
     Other,
 }
 
@@ -209,7 +255,10 @@ pub fn replies(buf: &[u8]) -> Vec<Reply<'_>> {
         let seq = u32::from_ne_bytes(buf[off + 8..off + 12].try_into().unwrap());
         let body = &buf[off + HDR..off + len];
         out.push(match ty {
-            NLMSG_ERROR if body.len() >= 4 => Reply::Error { seq, errno: i32::from_ne_bytes(body[0..4].try_into().unwrap()) },
+            NLMSG_ERROR if body.len() >= 4 => Reply::Error {
+                seq,
+                errno: i32::from_ne_bytes(body[0..4].try_into().unwrap()),
+            },
             NLMSG_DONE => Reply::Done { seq },
             RTM_NEWLINK if body.len() >= IFINFO => Reply::Link {
                 seq,
@@ -252,12 +301,19 @@ pub fn port_vlans(attrs_buf: &[u8]) -> PortVlans {
     let mut p = PortVlans::default();
     for (ty, payload) in attrs(attrs_buf) {
         match ty {
-            IFLA_IFNAME => p.name = String::from_utf8_lossy(payload).trim_end_matches('\0').to_string(),
-            IFLA_MASTER if payload.len() >= 4 => p.master = Some(i32::from_ne_bytes(payload[0..4].try_into().unwrap())),
+            IFLA_IFNAME => {
+                p.name = String::from_utf8_lossy(payload)
+                    .trim_end_matches('\0')
+                    .to_string()
+            }
+            IFLA_MASTER if payload.len() >= 4 => {
+                p.master = Some(i32::from_ne_bytes(payload[0..4].try_into().unwrap()))
+            }
             IFLA_AF_SPEC => {
                 for (ty, info) in attrs(payload) {
                     if ty == IFLA_BRIDGE_VLAN_INFO && info.len() >= 4 {
-                        p.vids.insert(u16::from_ne_bytes(info[2..4].try_into().unwrap()));
+                        p.vids
+                            .insert(u16::from_ne_bytes(info[2..4].try_into().unwrap()));
                     }
                 }
             }
@@ -276,7 +332,13 @@ pub struct Netlink {
 impl Netlink {
     pub fn open() -> io::Result<Netlink> {
         // SAFETY: plain socket(2); the result is checked before it is owned.
-        let raw = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, NETLINK_ROUTE) };
+        let raw = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                NETLINK_ROUTE,
+            )
+        };
         if raw < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -324,7 +386,14 @@ impl Netlink {
 
     fn send(&self, msg: &[u8]) -> io::Result<()> {
         // SAFETY: msg is a live slice of the given length.
-        let n = unsafe { libc::send(self.fd.as_raw_fd(), msg.as_ptr() as *const libc::c_void, msg.len(), 0) };
+        let n = unsafe {
+            libc::send(
+                self.fd.as_raw_fd(),
+                msg.as_ptr() as *const libc::c_void,
+                msg.len(),
+                0,
+            )
+        };
         if n < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -333,7 +402,14 @@ impl Netlink {
 
     fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
         // SAFETY: buf is a live, writable slice of the given length.
-        let n = unsafe { libc::recv(self.fd.as_raw_fd(), buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
+        let n = unsafe {
+            libc::recv(
+                self.fd.as_raw_fd(),
+                buf.as_mut_ptr() as *mut libc::c_void,
+                buf.len(),
+                0,
+            )
+        };
         if n < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -350,7 +426,11 @@ impl Netlink {
             for r in replies(&buf[..n]) {
                 if let Reply::Error { seq: s, errno } = r {
                     if s == seq {
-                        return if errno == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(-errno)) };
+                        return if errno == 0 {
+                            Ok(())
+                        } else {
+                            Err(io::Error::from_raw_os_error(-errno))
+                        };
                     }
                 }
             }
@@ -368,7 +448,11 @@ impl Netlink {
             let n = self.recv(&mut buf)?;
             for r in replies(&buf[..n]) {
                 match r {
-                    Reply::Link { seq: s, index, attrs } if s == seq => {
+                    Reply::Link {
+                        seq: s,
+                        index,
+                        attrs,
+                    } if s == seq => {
                         out.insert(index, port_vlans(attrs));
                     }
                     Reply::Done { seq: s } if s == seq => return Ok(out),
@@ -405,8 +489,14 @@ impl Netlink {
             let n = self.recv(&mut buf)?;
             for r in replies(&buf[..n]) {
                 match r {
-                    Reply::Link { seq: s, index: i, attrs } if s == seq && i == index => return Ok(link_limits(attrs)),
-                    Reply::Error { seq: s, errno } if s == seq => return Err(io::Error::from_raw_os_error(-errno)),
+                    Reply::Link {
+                        seq: s,
+                        index: i,
+                        attrs,
+                    } if s == seq && i == index => return Ok(link_limits(attrs)),
+                    Reply::Error { seq: s, errno } if s == seq => {
+                        return Err(io::Error::from_raw_os_error(-errno))
+                    }
                     _ => {}
                 }
             }
@@ -417,9 +507,12 @@ impl Netlink {
 /// A link's ifindex, from sysfs.
 pub fn ifindex(sys: &Path, name: &str) -> io::Result<i32> {
     let text = std::fs::read_to_string(sys.join(name).join("ifindex"))?;
-    text.trim()
-        .parse()
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, format!("{name}: ifindex {text:?}")))
+    text.trim().parse().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{name}: ifindex {text:?}"),
+        )
+    })
 }
 
 /// Whether `bridge` has `vlan_filtering` on, from sysfs.
@@ -441,12 +534,21 @@ mod tests {
     #[test]
     fn big_tcp_sets_both_ip_families_without_changing_mtu() {
         let msg = big_tcp_message(7, 4, 196608, 131072);
-        assert_eq!(u16::from_ne_bytes(msg[4..6].try_into().unwrap()), RTM_NEWLINK);
+        assert_eq!(
+            u16::from_ne_bytes(msg[4..6].try_into().unwrap()),
+            RTM_NEWLINK
+        );
         assert_eq!(i32::from_ne_bytes(msg[20..24].try_into().unwrap()), 4);
         let a = attrs(&msg[32..]);
-        assert_eq!(a.iter().map(|(ty, _)| *ty).collect::<Vec<_>>(), [
-            IFLA_GSO_MAX_SIZE, IFLA_GRO_MAX_SIZE, IFLA_GSO_IPV4_MAX_SIZE, IFLA_GRO_IPV4_MAX_SIZE,
-        ]);
+        assert_eq!(
+            a.iter().map(|(ty, _)| *ty).collect::<Vec<_>>(),
+            [
+                IFLA_GSO_MAX_SIZE,
+                IFLA_GRO_MAX_SIZE,
+                IFLA_GSO_IPV4_MAX_SIZE,
+                IFLA_GRO_IPV4_MAX_SIZE,
+            ]
+        );
         let limits = link_limits(&msg[32..]);
         assert_eq!(limits.gso_max_size, Some(196608));
         assert_eq!(limits.gro_ipv4_max_size, Some(131072));
@@ -459,7 +561,10 @@ mod tests {
         assert_eq!(m.len(), 44);
         assert_eq!(u32::from_ne_bytes(m[0..4].try_into().unwrap()), 44);
         assert_eq!(u16::from_ne_bytes(m[4..6].try_into().unwrap()), RTM_SETLINK);
-        assert_eq!(u16::from_ne_bytes(m[6..8].try_into().unwrap()), NLM_F_REQUEST | NLM_F_ACK);
+        assert_eq!(
+            u16::from_ne_bytes(m[6..8].try_into().unwrap()),
+            NLM_F_REQUEST | NLM_F_ACK
+        );
         assert_eq!(u32::from_ne_bytes(m[8..12].try_into().unwrap()), 7);
         assert_eq!(m[16], AF_BRIDGE);
         assert_eq!(i32::from_ne_bytes(m[20..24].try_into().unwrap()), 3);
@@ -467,7 +572,11 @@ mod tests {
         assert_eq!(top.len(), 1);
         assert_eq!(top[0].0, IFLA_AF_SPEC);
         let inner = attrs(top[0].1);
-        assert_eq!(inner, vec![(IFLA_BRIDGE_VLAN_INFO, &[0u8, 0, 10, 0][..])], "flags 0 (tagged, not PVID), vid 10");
+        assert_eq!(
+            inner,
+            vec![(IFLA_BRIDGE_VLAN_INFO, &[0u8, 0, 10, 0][..])],
+            "flags 0 (tagged, not PVID), vid 10"
+        );
 
         let d = vid_message(false, 8, 3, 10);
         assert_eq!(u16::from_ne_bytes(d[4..6].try_into().unwrap()), RTM_DELLINK);
@@ -489,9 +598,15 @@ mod tests {
     #[test]
     fn the_dump_asks_for_per_vlan_entries() {
         let m = dump_message(9);
-        assert_eq!(u16::from_ne_bytes(m[6..8].try_into().unwrap()), NLM_F_REQUEST | NLM_F_DUMP);
+        assert_eq!(
+            u16::from_ne_bytes(m[6..8].try_into().unwrap()),
+            NLM_F_REQUEST | NLM_F_DUMP
+        );
         assert_eq!(m[16], AF_BRIDGE);
-        assert_eq!(attrs(&m[32..]), vec![(IFLA_EXT_MASK, &RTEXT_FILTER_BRVLAN.to_ne_bytes()[..])]);
+        assert_eq!(
+            attrs(&m[32..]),
+            vec![(IFLA_EXT_MASK, &RTEXT_FILTER_BRVLAN.to_ne_bytes()[..])]
+        );
     }
 
     /// A reply as the kernel would send it, built with the same helpers.
@@ -519,7 +634,9 @@ mod tests {
         let buf = port_reply(4, 2, "eth0", 5, &[1, 10, 20]);
         let r = replies(&buf);
         assert_eq!(r.len(), 2);
-        let Reply::Link { seq, index, attrs } = r[0] else { panic!("{:?}", r[0]) };
+        let Reply::Link { seq, index, attrs } = r[0] else {
+            panic!("{:?}", r[0])
+        };
         assert_eq!((seq, index), (4, 2));
         let p = port_vlans(attrs);
         assert_eq!(p.name, "eth0");
@@ -534,6 +651,9 @@ mod tests {
         // The error code is the first four bytes of the body.
         ack[16..20].copy_from_slice(&(-17i32).to_ne_bytes());
         assert_eq!(replies(&ack)[0], Reply::Error { seq: 3, errno: -17 });
-        assert!(replies(&[1, 2, 3]).is_empty(), "a short buffer is not a message");
+        assert!(
+            replies(&[1, 2, 3]).is_empty(),
+            "a short buffer is not a message"
+        );
     }
 }

@@ -126,9 +126,18 @@ pub fn is_cilium_cr(r: &Rendered) -> bool {
 /// attributable and lets an operator find its own objects.
 pub fn common_labels(cfg: &EffectiveConfig) -> BTreeMap<String, String> {
     BTreeMap::from([
-        ("app.kubernetes.io/managed-by".to_string(), FIELD_MANAGER.to_string()),
-        ("app.kubernetes.io/part-of".to_string(), "cilium".to_string()),
-        ("network.storm.io/owner".to_string(), cfg.network_name.clone()),
+        (
+            "app.kubernetes.io/managed-by".to_string(),
+            FIELD_MANAGER.to_string(),
+        ),
+        (
+            "app.kubernetes.io/part-of".to_string(),
+            "cilium".to_string(),
+        ),
+        (
+            "network.storm.io/owner".to_string(),
+            cfg.network_name.clone(),
+        ),
     ])
 }
 
@@ -193,7 +202,11 @@ where
     let dynamic: DynamicObject =
         serde_json::from_value(value).expect("a typed object is always a valid DynamicObject");
     let namespace = dynamic.metadata.namespace.clone();
-    Rendered { api, namespace, obj: dynamic }
+    Rendered {
+        api,
+        namespace,
+        obj: dynamic,
+    }
 }
 
 /// Build a [`Rendered`] for a resource we have no Rust type for — the Cilium
@@ -222,7 +235,11 @@ pub fn custom(
         metadata,
         data: serde_json::json!({ "spec": spec }),
     };
-    Rendered { api, namespace, obj }
+    Rendered {
+        api,
+        namespace,
+        obj,
+    }
 }
 
 #[cfg(test)]
@@ -249,7 +266,9 @@ mod tests {
         for r in render(&cfg_for(Mode::Overlay)) {
             let labels = r.obj.metadata.labels.as_ref().unwrap();
             assert_eq!(
-                labels.get("app.kubernetes.io/managed-by").map(String::as_str),
+                labels
+                    .get("app.kubernetes.io/managed-by")
+                    .map(String::as_str),
                 Some(FIELD_MANAGER),
                 "{} is missing the managed-by label",
                 r.id()
@@ -304,7 +323,10 @@ mod tests {
             "Service/kube-system/hubble-metrics",
             "Service/kube-system/hubble-peer",
         ] {
-            assert!(render(&on).iter().any(|r| r.id() == id), "{id} not rendered when on");
+            assert!(
+                render(&on).iter().any(|r| r.id() == id),
+                "{id} not rendered when on"
+            );
             assert!(reap.contains(&id.to_string()), "{id} not reaped when off");
         }
     }
@@ -331,7 +353,10 @@ mod tests {
             "Service/kube-system/cilium-envoy",
         ];
         for id in envoy {
-            assert!(render(&on).iter().any(|r| r.id() == id), "{id} not rendered when on");
+            assert!(
+                render(&on).iter().any(|r| r.id() == id),
+                "{id} not rendered when on"
+            );
             assert!(reap.contains(&id.to_string()), "{id} not reaped when off");
         }
         // And with Envoy on, none of its objects is a reap candidate.
@@ -363,7 +388,10 @@ mod tests {
         };
         assert_ne!(cm(&base), cm(&edited), "the edit must reach cilium-config");
 
-        for id in ["DaemonSet/kube-system/cilium", "Deployment/kube-system/cilium-operator"] {
+        for id in [
+            "DaemonSet/kube-system/cilium",
+            "Deployment/kube-system/cilium-operator",
+        ] {
             let (a, b) = (find(&base, id), find(&edited, id));
             let hash = |v: &serde_json::Value| {
                 v["spec"]["template"]["metadata"]["annotations"][util::CONFIG_HASH_ANNOTATION]
@@ -371,11 +399,28 @@ mod tests {
                     .unwrap()
                     .to_string()
             };
-            assert_eq!(hash(&a), util::config_hash(&cm(&base)), "{id}: hash of the rendered data");
-            assert_eq!(hash(&b), util::config_hash(&cm(&edited)), "{id}: hash of the rendered data");
-            assert_ne!(a["spec"]["template"], b["spec"]["template"], "{id} would not roll out");
-            assert_eq!(a["spec"]["template"]["spec"], b["spec"]["template"]["spec"], "{id}: only the annotation moves");
-            assert_eq!(a["spec"]["selector"], b["spec"]["selector"], "{id}: selector moved");
+            assert_eq!(
+                hash(&a),
+                util::config_hash(&cm(&base)),
+                "{id}: hash of the rendered data"
+            );
+            assert_eq!(
+                hash(&b),
+                util::config_hash(&cm(&edited)),
+                "{id}: hash of the rendered data"
+            );
+            assert_ne!(
+                a["spec"]["template"], b["spec"]["template"],
+                "{id} would not roll out"
+            );
+            assert_eq!(
+                a["spec"]["template"]["spec"], b["spec"]["template"]["spec"],
+                "{id}: only the annotation moves"
+            );
+            assert_eq!(
+                a["spec"]["selector"], b["spec"]["selector"],
+                "{id}: selector moved"
+            );
         }
     }
 
@@ -387,9 +432,10 @@ mod tests {
         let get = |id: &str| {
             serde_json::to_value(&objs.iter().find(|r| r.id() == id).unwrap().obj).unwrap()
         };
-        let data: BTreeMap<String, String> =
-            serde_json::from_value(get("ConfigMap/kube-system/hubble-relay-config")["data"].clone())
-                .unwrap();
+        let data: BTreeMap<String, String> = serde_json::from_value(
+            get("ConfigMap/kube-system/hubble-relay-config")["data"].clone(),
+        )
+        .unwrap();
         let dep = get("Deployment/kube-system/hubble-relay");
         assert_eq!(
             dep["spec"]["template"]["metadata"]["annotations"][util::CONFIG_HASH_ANNOTATION],

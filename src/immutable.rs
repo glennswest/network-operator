@@ -36,7 +36,9 @@ impl std::fmt::Display for Violation {
 /// (encryption, LB/BGP, mtu, version, kube-proxy replacement) come along with
 /// it. Only the datapath family is pinned.
 pub fn check(cfg: &EffectiveConfig, status: Option<&NetworkStatus>) -> Vec<Violation> {
-    let Some(status) = status else { return Vec::new() };
+    let Some(status) = status else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
 
     let mut compare = |field: &str, applied: Option<&str>, requested: &str| {
@@ -56,7 +58,11 @@ pub fn check(cfg: &EffectiveConfig, status: Option<&NetworkStatus>) -> Vec<Viola
         status.applied_datapath.as_deref(),
         cfg.routing.as_str(),
     );
-    compare("spec.cilium.ipam.mode", status.applied_ipam.as_deref(), cfg.ipam.as_str());
+    compare(
+        "spec.cilium.ipam.mode",
+        status.applied_ipam.as_deref(),
+        cfg.ipam.as_str(),
+    );
 
     compare_list(
         &mut out,

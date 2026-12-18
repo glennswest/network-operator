@@ -74,9 +74,10 @@ async fn apply_merge(api: &Api<DynamicObject>, r: &Rendered) -> Result<(), Apply
                     // that was missing all along, not the object. Hand it back
                     // to the deferral path so Cilium's own CRs still wait for
                     // cilium-operator rather than failing the reconcile.
-                    Err(ApplyError::Api { source: KubeError::Api(e), .. }) if e.code == 404 => {
-                        Err(ApplyError::KindNotFound { id: r.id() })
-                    }
+                    Err(ApplyError::Api {
+                        source: KubeError::Api(e),
+                        ..
+                    }) if e.code == 404 => Err(ApplyError::KindNotFound { id: r.id() }),
                     other => other,
                 }
             }
@@ -86,7 +87,10 @@ async fn apply_merge(api: &Api<DynamicObject>, r: &Rendered) -> Result<(), Apply
                 replace(api, r).await
             }
 
-            Disposition::Fail => Err(ApplyError::Api { id: r.id(), source: KubeError::Api(e) }),
+            Disposition::Fail => Err(ApplyError::Api {
+                id: r.id(),
+                source: KubeError::Api(e),
+            }),
         },
         Err(source) => Err(ApplyError::Api { id: r.id(), source }),
     }
@@ -138,9 +142,16 @@ const DATA_FIELDS: [&str; 2] = ["data", "binaryData"];
 pub fn exact_data(current: &DynamicObject, rendered: &DynamicObject) -> Option<DynamicObject> {
     let empty = serde_json::Map::new();
     let map_of = |o: &DynamicObject, f: &str| {
-        o.data.get(f).and_then(|v| v.as_object()).cloned().unwrap_or_else(|| empty.clone())
+        o.data
+            .get(f)
+            .and_then(|v| v.as_object())
+            .cloned()
+            .unwrap_or_else(|| empty.clone())
     };
-    if DATA_FIELDS.iter().all(|f| map_of(current, f) == map_of(rendered, f)) {
+    if DATA_FIELDS
+        .iter()
+        .all(|f| map_of(current, f) == map_of(rendered, f))
+    {
         return None;
     }
     let mut next = current.clone();
@@ -282,7 +293,10 @@ mod tests {
             "the server could not find the requested resource"
         )));
         assert!(is_kind_missing(&err(404, "")));
-        assert!(is_kind_missing(&err(404, "no matches for kind \"CiliumBGPPeerConfig\"")));
+        assert!(is_kind_missing(&err(
+            404,
+            "no matches for kind \"CiliumBGPPeerConfig\""
+        )));
     }
 
     #[test]
@@ -298,7 +312,10 @@ mod tests {
     fn the_two_meanings_of_404_are_dispatched_differently() {
         // Kind not registered -> defer, so cilium.io CRs wait for the operator.
         assert_eq!(
-            classify(&err(404, "the server could not find the requested resource")),
+            classify(&err(
+                404,
+                "the server could not find the requested resource"
+            )),
             Disposition::DeferKind
         );
         assert_eq!(
@@ -325,7 +342,11 @@ mod tests {
             (422, "Invalid value"),
             (500, "internal error"),
         ] {
-            assert_eq!(classify(&err(code, msg)), Disposition::Fail, "{code} must fail");
+            assert_eq!(
+                classify(&err(code, msg)),
+                Disposition::Fail,
+                "{code} must fail"
+            );
         }
     }
 
@@ -344,7 +365,10 @@ mod tests {
     #[test]
     fn a_key_the_render_dropped_is_pruned() {
         // `mtu` back to auto: the render omits it; the merge kept it.
-        let stored = cm(serde_json::json!({"data": {"mtu": "1400", "debug": "false"}}), "7");
+        let stored = cm(
+            serde_json::json!({"data": {"mtu": "1400", "debug": "false"}}),
+            "7",
+        );
         let rendered = cm(serde_json::json!({"data": {"debug": "false"}}), "");
         let next = exact_data(&stored, &rendered).expect("must replace");
         assert_eq!(next.data["data"], serde_json::json!({"debug": "false"}));
@@ -359,9 +383,15 @@ mod tests {
             serde_json::json!({"data": {"proxy-prometheus-port": "9964", "external-envoy-proxy": "false"}}),
             "3",
         );
-        let rendered = cm(serde_json::json!({"data": {"external-envoy-proxy": "true"}}), "");
+        let rendered = cm(
+            serde_json::json!({"data": {"external-envoy-proxy": "true"}}),
+            "",
+        );
         let next = exact_data(&stored, &rendered).unwrap();
-        assert_eq!(next.data["data"], serde_json::json!({"external-envoy-proxy": "true"}));
+        assert_eq!(
+            next.data["data"],
+            serde_json::json!({"external-envoy-proxy": "true"})
+        );
     }
 
     #[test]
@@ -369,12 +399,19 @@ mod tests {
         let stored = cm(serde_json::json!({"data": {"a": "1"}}), "9");
         assert!(exact_data(&stored, &cm(serde_json::json!({"data": {"a": "1"}}), "")).is_none());
         // Absent and empty are the same map.
-        assert!(exact_data(&cm(serde_json::json!({}), "1"), &cm(serde_json::json!({"data": {}}), "")).is_none());
+        assert!(exact_data(
+            &cm(serde_json::json!({}), "1"),
+            &cm(serde_json::json!({"data": {}}), "")
+        )
+        .is_none());
     }
 
     #[test]
     fn binary_data_we_never_rendered_is_removed() {
-        let stored = cm(serde_json::json!({"data": {"a": "1"}, "binaryData": {"x": "AA=="}}), "2");
+        let stored = cm(
+            serde_json::json!({"data": {"a": "1"}, "binaryData": {"x": "AA=="}}),
+            "2",
+        );
         let next = exact_data(&stored, &cm(serde_json::json!({"data": {"a": "1"}}), "")).unwrap();
         assert!(next.data.get("binaryData").is_none());
         assert_eq!(next.data["data"], serde_json::json!({"a": "1"}));

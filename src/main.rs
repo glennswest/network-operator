@@ -38,7 +38,12 @@ enum Command {
         /// `vlan` (VLAN CRs -> NADs, #32). On stormcos run `vlan` alone: the
         /// network controller must never run there (#30), and with it off the
         /// Network CRD is not even registered.
-        #[arg(long, env = "CONTROLLERS", value_delimiter = ',', default_value = "network")]
+        #[arg(
+            long,
+            env = "CONTROLLERS",
+            value_delimiter = ',',
+            default_value = "network"
+        )]
         controllers: Vec<ControllerKind>,
     },
     /// The VLAN node agent (a DaemonSet, #32): puts the VLANs on one bridge's
@@ -73,7 +78,12 @@ async fn main() -> anyhow::Result<()> {
     match cli.command {
         None => run(cli.health_addr, &[ControllerKind::Network]).await,
         Some(Command::Run { controllers }) => run(cli.health_addr, &controllers).await,
-        Some(Command::NodeAgent { bridge, node_name, sys_class_net, resync_secs }) => {
+        Some(Command::NodeAgent {
+            bridge,
+            node_name,
+            sys_class_net,
+            resync_secs,
+        }) => {
             let metrics = metrics::Metrics::new();
             metrics::serve(cli.health_addr, metrics.clone()).await?;
             let client = Client::try_default().await?;
@@ -95,7 +105,10 @@ enum ControllerKind {
     Vlan,
 }
 
-async fn run(health_addr: std::net::SocketAddr, controllers: &[ControllerKind]) -> anyhow::Result<()> {
+async fn run(
+    health_addr: std::net::SocketAddr,
+    controllers: &[ControllerKind],
+) -> anyhow::Result<()> {
     let network = controllers.contains(&ControllerKind::Network);
     let vlans = controllers.contains(&ControllerKind::Vlan);
     if !network && !vlans {

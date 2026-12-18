@@ -30,8 +30,7 @@ pub const DEFAULT_REGISTRY: &str = "quay.io/cilium";
 /// image still named by tag: stormcos-cilium runs Envoy inside the agent and
 /// pins no `cilium-envoy`, so there is no digest to follow — where it should be
 /// pinned is #20. Override per-cluster with `spec.cilium.envoy.image`.
-pub const DEFAULT_ENVOY_TAG: &str =
-    "v1.36.9-1782267392-edeb3f2af56c37c407efa1f63f0b32f595399bbc";
+pub const DEFAULT_ENVOY_TAG: &str = "v1.36.9-1782267392-edeb3f2af56c37c407efa1f63f0b32f595399bbc";
 /// Namespace every rendered object lands in.
 pub const NAMESPACE: &str = "kube-system";
 
@@ -117,7 +116,11 @@ impl EffectiveConfig {
 /// The entries of a (validated) CIDR list in one family. IPv6 is told by its
 /// `:`, so this stays a pure string filter.
 fn family(cidrs: &[String], v6: bool) -> Vec<String> {
-    cidrs.iter().filter(|c| c.contains(':') == v6).cloned().collect()
+    cidrs
+        .iter()
+        .filter(|c| c.contains(':') == v6)
+        .cloned()
+        .collect()
 }
 
 /// Why a `Network` spec could not be resolved into a config we would install.
@@ -129,7 +132,10 @@ pub struct ValidationError {
 
 impl ValidationError {
     fn new(field: &str, message: impl Into<String>) -> Self {
-        Self { field: field.into(), message: message.into() }
+        Self {
+            field: field.into(),
+            message: message.into(),
+        }
     }
 }
 
@@ -172,7 +178,9 @@ pub fn resolve(spec: &NetworkSpec) -> Result<EffectiveConfig, ValidationError> {
         .and_then(|lb| lb.announce)
         .unwrap_or(d.announce);
 
-    let bgp = c.and_then(|c| c.load_balancer.as_ref()).and_then(|lb| lb.bgp.as_ref());
+    let bgp = c
+        .and_then(|c| c.load_balancer.as_ref())
+        .and_then(|lb| lb.bgp.as_ref());
 
     let version = c
         .and_then(|c| c.version.clone())
@@ -315,7 +323,13 @@ fn resolve_images(
         }
     };
     Ok(Images {
-        agent: one("agent", overrides.and_then(|o| o.agent.as_ref()), "cilium", pin.map(|p| p.agent), true)?,
+        agent: one(
+            "agent",
+            overrides.and_then(|o| o.agent.as_ref()),
+            "cilium",
+            pin.map(|p| p.agent),
+            true,
+        )?,
         // The generic operator — no cloud IPAM, which is what cluster-pool and
         // kubernetes IPAM both use.
         operator: one(
@@ -457,7 +471,10 @@ fn validate(cfg: &EffectiveConfig) -> Result<(), ValidationError> {
     }
 
     if cfg.version.trim().is_empty() {
-        return Err(ValidationError::new("spec.cilium.version", "must not be empty"));
+        return Err(ValidationError::new(
+            "spec.cilium.version",
+            "must not be empty",
+        ));
     }
 
     if cfg.mtu != 0 && !(576..=9216).contains(&cfg.mtu) {
@@ -574,7 +591,10 @@ fn check_node_mask(
     max: u8,
 ) -> Result<(), ValidationError> {
     if !(1..=max).contains(&mask) {
-        return Err(ValidationError::new(field, format!("must be between 1 and {max}")));
+        return Err(ValidationError::new(
+            field,
+            format!("must be between 1 and {max}"),
+        ));
     }
     for cidr in cluster_network {
         let net = parse_cidr("spec.clusterNetwork", cidr)?;
@@ -673,7 +693,10 @@ mod tests {
             pools: Some(vec!["192.168.8.240/28".into()]),
             bgp: Some(BgpSpec {
                 local_asn: Some(64512),
-                peers: vec![BgpPeer { address: "192.168.8.1".into(), asn: 64512 }],
+                peers: vec![BgpPeer {
+                    address: "192.168.8.1".into(),
+                    asn: 64512,
+                }],
             }),
             ..Default::default()
         });
@@ -689,9 +712,13 @@ mod tests {
     fn explicit_fields_override_mode_defaults() {
         let mut s = spec(Mode::Overlay);
         let c = s.cilium.as_mut().unwrap();
-        c.routing = Some(RoutingSpec { mode: Some(RoutingMode::Native) });
+        c.routing = Some(RoutingSpec {
+            mode: Some(RoutingMode::Native),
+        });
         c.kube_proxy_replacement = Some(false);
-        c.encryption = Some(EncryptionSpec { kind: Some(EncryptionType::Wireguard) });
+        c.encryption = Some(EncryptionSpec {
+            kind: Some(EncryptionType::Wireguard),
+        });
         c.ipam = Some(IpamSpec {
             mode: Some(IpamMode::Kubernetes),
             cluster_pool_ipv4_mask_size: None,
@@ -714,10 +741,23 @@ mod tests {
     fn the_default_version_resolves_to_pinned_digests_never_a_tag() {
         let pin = crate::pins::lookup(DEFAULT_CILIUM_VERSION).expect("default must be pinned");
         let cfg = resolve(&spec(Mode::Overlay)).unwrap();
-        assert_eq!(cfg.agent_image, format!("quay.io/cilium/cilium@{}", pin.agent));
-        assert_eq!(cfg.operator_image, format!("quay.io/cilium/operator-generic@{}", pin.operator));
-        assert_eq!(cfg.hubble_relay_image, format!("quay.io/cilium/hubble-relay@{}", pin.hubble_relay));
-        for i in [&cfg.agent_image, &cfg.operator_image, &cfg.hubble_relay_image] {
+        assert_eq!(
+            cfg.agent_image,
+            format!("quay.io/cilium/cilium@{}", pin.agent)
+        );
+        assert_eq!(
+            cfg.operator_image,
+            format!("quay.io/cilium/operator-generic@{}", pin.operator)
+        );
+        assert_eq!(
+            cfg.hubble_relay_image,
+            format!("quay.io/cilium/hubble-relay@{}", pin.hubble_relay)
+        );
+        for i in [
+            &cfg.agent_image,
+            &cfg.operator_image,
+            &cfg.hubble_relay_image,
+        ] {
             assert!(crate::pins::is_digest_ref(i), "{i}");
         }
 
@@ -725,7 +765,10 @@ mod tests {
         let mut s = spec(Mode::Overlay);
         s.cilium.as_mut().unwrap().registry = Some("mirror.local/cilium".into());
         let cfg = resolve(&s).unwrap();
-        assert_eq!(cfg.agent_image, format!("mirror.local/cilium/cilium@{}", pin.agent));
+        assert_eq!(
+            cfg.agent_image,
+            format!("mirror.local/cilium/cilium@{}", pin.agent)
+        );
     }
 
     #[test]
@@ -742,7 +785,9 @@ mod tests {
         // Hubble is on by default, so its relay needs a digest too...
         assert_eq!(err_field(&s), "spec.cilium.version");
         // ...and with Hubble off it does not.
-        s.cilium.as_mut().unwrap().hubble = Some(crate::crd::HubbleSpec { enabled: Some(false) });
+        s.cilium.as_mut().unwrap().hubble = Some(crate::crd::HubbleSpec {
+            enabled: Some(false),
+        });
         let cfg = resolve(&s).unwrap();
         assert_eq!(cfg.version, "1.19.6");
         assert_eq!(cfg.agent_image, format!("quay.io/cilium/cilium@{D}"));
@@ -771,7 +816,9 @@ mod tests {
     fn hubble_is_on_unless_switched_off() {
         assert!(resolve(&spec(Mode::Overlay)).unwrap().hubble);
         let mut s = spec(Mode::Overlay);
-        s.cilium.as_mut().unwrap().hubble = Some(crate::crd::HubbleSpec { enabled: Some(false) });
+        s.cilium.as_mut().unwrap().hubble = Some(crate::crd::HubbleSpec {
+            enabled: Some(false),
+        });
         assert!(!resolve(&s).unwrap().hubble);
     }
 
@@ -812,7 +859,11 @@ mod tests {
         assert_eq!(cfg.pod_cidrs(true), ["fd00:10:244::/104"]);
         assert_eq!(cfg.cluster_pool_ipv6_mask_size, 120);
 
-        let cfg = resolve(&with_networks(&["fd00:10:244::/104"], &["fd00:10:96::/112"])).unwrap();
+        let cfg = resolve(&with_networks(
+            &["fd00:10:244::/104"],
+            &["fd00:10:96::/112"],
+        ))
+        .unwrap();
         assert!(!cfg.ipv4() && cfg.ipv6());
     }
 
@@ -849,7 +900,11 @@ mod tests {
                 cluster_pool_ipv6_mask_size: Some(bad),
                 ..Default::default()
             });
-            assert_eq!(err_field(&s), "spec.cilium.ipam.clusterPoolIPv6MaskSize", "/{bad}");
+            assert_eq!(
+                err_field(&s),
+                "spec.cilium.ipam.clusterPoolIPv6MaskSize",
+                "/{bad}"
+            );
         }
 
         // The kubernetes IPAM takes node podCIDRs as given: no mask to check.
@@ -897,7 +952,10 @@ mod tests {
             announce: Some(Announce::Bgp),
             bgp: Some(BgpSpec {
                 local_asn: Some(64512),
-                peers: vec![BgpPeer { address: "192.168.8.1".into(), asn: 64512 }],
+                peers: vec![BgpPeer {
+                    address: "192.168.8.1".into(),
+                    asn: 64512,
+                }],
             }),
         });
         assert_eq!(err_field(&s), "spec.cilium.routing.mode");
@@ -908,7 +966,10 @@ mod tests {
         let mut s = spec(Mode::Bgp);
         s.cilium.as_mut().unwrap().load_balancer = Some(LoadBalancerSpec {
             pools: Some(vec!["192.168.8.240/28".into()]),
-            bgp: Some(BgpSpec { local_asn: Some(64512), peers: vec![] }),
+            bgp: Some(BgpSpec {
+                local_asn: Some(64512),
+                peers: vec![],
+            }),
             ..Default::default()
         });
         assert_eq!(err_field(&s), "spec.cilium.loadBalancer.bgp.peers");
@@ -923,8 +984,9 @@ mod tests {
         // #43 took ipsec out while nothing created its keyfile; src/ipsec.rs
         // now keeps the Secret, so it resolves like wireguard (#44).
         let mut s = spec(Mode::Overlay);
-        s.cilium.as_mut().unwrap().encryption =
-            Some(EncryptionSpec { kind: Some(EncryptionType::Ipsec) });
+        s.cilium.as_mut().unwrap().encryption = Some(EncryptionSpec {
+            kind: Some(EncryptionType::Ipsec),
+        });
         assert_eq!(resolve(&s).unwrap().encryption, EncryptionType::Ipsec);
         assert_eq!(
             serde_json::from_str::<EncryptionType>("\"ipsec\"").unwrap(),
@@ -955,14 +1017,20 @@ mod tests {
         // A mirrored registry carries the envoy image too.
         let mut s2 = s.clone();
         s2.cilium.as_mut().unwrap().registry = Some("mirror.local/cilium".into());
-        assert!(resolve(&s2).unwrap().envoy_image.starts_with("mirror.local/cilium/cilium-envoy:"));
+        assert!(resolve(&s2)
+            .unwrap()
+            .envoy_image
+            .starts_with("mirror.local/cilium/cilium-envoy:"));
 
         // ...and a full override wins outright.
         s.cilium.as_mut().unwrap().envoy = Some(crate::crd::EnvoySpec {
             enabled: Some(true),
             image: Some("registry.internal/envoy:pinned".into()),
         });
-        assert_eq!(resolve(&s).unwrap().envoy_image, "registry.internal/envoy:pinned");
+        assert_eq!(
+            resolve(&s).unwrap().envoy_image,
+            "registry.internal/envoy:pinned"
+        );
     }
 
     #[test]

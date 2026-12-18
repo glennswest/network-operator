@@ -128,12 +128,22 @@ mod tests {
     fn workloads_learn_their_pod_name_from_the_downward_api() {
         let s = pod_spec("img@sha256:0", None, "Never");
         assert_eq!(s["containers"][0]["env"][0]["name"], POD_NAME_ENV);
-        assert_eq!(s["containers"][0]["env"][0]["valueFrom"]["fieldRef"]["fieldPath"], "metadata.name");
+        assert_eq!(
+            s["containers"][0]["env"][0]["valueFrom"]["fieldRef"]["fieldPath"],
+            "metadata.name"
+        );
     }
 
     #[test]
     fn workloads_run_this_image_serving_on_the_pod_port() {
-        let p = pod("ns1", "r1", "nt-r1-a", "a", "test-network-operator-short:abc", Some("n2"));
+        let p = pod(
+            "ns1",
+            "r1",
+            "nt-r1-a",
+            "a",
+            "test-network-operator-short:abc",
+            Some("n2"),
+        );
         assert_eq!(p["metadata"]["namespace"], "ns1");
         assert_eq!(p["metadata"]["labels"]["storm.io/test-run"], "r1");
         assert_eq!(p["metadata"]["labels"][WORKLOAD_LABEL], "true");
@@ -148,7 +158,10 @@ mod tests {
     #[test]
     fn a_service_selects_exactly_its_app_in_this_run() {
         let s = service("ns1", "r1", "svc", "a", "ClusterIP");
-        assert_eq!(s["spec"]["selector"], json!({"storm.io/test-run": "r1", APP_LABEL: "a"}));
+        assert_eq!(
+            s["spec"]["selector"],
+            json!({"storm.io/test-run": "r1", APP_LABEL: "a"})
+        );
         let d = deployment("ns1", "r1", "d", "a", "img", 3);
         // The Deployment's selector matches its own template, and the
         // Service's selector matches the same pods.
@@ -163,8 +176,17 @@ mod tests {
     fn policies_select_the_app_and_only_ingress() {
         let d = deny_ingress("ns1", "r1", "deny", "a");
         assert_eq!(d["spec"]["ingress"], json!([]));
-        let a = allow_from("ns1", "r1", "allow", "a", ("storm.io/component", "network-operator"));
-        assert_eq!(a["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]["storm.io/component"], "network-operator");
+        let a = allow_from(
+            "ns1",
+            "r1",
+            "allow",
+            "a",
+            ("storm.io/component", "network-operator"),
+        );
+        assert_eq!(
+            a["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]["storm.io/component"],
+            "network-operator"
+        );
         assert_eq!(a["spec"]["podSelector"], d["spec"]["podSelector"]);
     }
 }

@@ -166,7 +166,9 @@ impl KeyLine {
         if key.is_empty() || key.len() % 2 != 0 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(KeyError::Unparsable("the key is not hex"));
         }
-        let icv_bits = icv.parse().map_err(|_| KeyError::Unparsable("the ICV size is not a number"))?;
+        let icv_bits = icv
+            .parse()
+            .map_err(|_| KeyError::Unparsable("the ICV size is not a number"))?;
         Ok(KeyLine {
             spi,
             per_tunnel,
@@ -226,8 +228,12 @@ pub fn plan(
     requested: Option<&str>,
     now: DateTime<Utc>,
 ) -> Result<Plan, KeyError> {
-    let Some(existing) = existing else { return Ok(Plan::Create) };
-    let Some(requested) = requested else { return Ok(Plan::Keep) };
+    let Some(existing) = existing else {
+        return Ok(Plan::Create);
+    };
+    let Some(requested) = requested else {
+        return Ok(Plan::Keep);
+    };
     if existing.handled.as_deref() == Some(requested) {
         return Ok(Plan::Keep);
     }
@@ -321,12 +327,22 @@ pub async fn reconcile(
     match plan(current.as_ref().map(existing).as_ref(), requested, now)? {
         Plan::Keep => Ok(None),
         Plan::Wait(d) => {
-            info!(secret = SECRET, wait_secs = d.as_secs(), "ipsec key rotation held back until the previous one's window has passed");
+            info!(
+                secret = SECRET,
+                wait_secs = d.as_secs(),
+                "ipsec key rotation held back until the previous one's window has passed"
+            );
             Ok(Some(d))
         }
         Plan::Create => {
             let line = KeyLine::fresh(&random_key(KEY_BYTES)?);
-            match api.create(&PostParams::default(), &new_secret(cfg, &line, requested, now)).await {
+            match api
+                .create(
+                    &PostParams::default(),
+                    &new_secret(cfg, &line, requested, now),
+                )
+                .await
+            {
                 Ok(_) => {
                     info!(secret = SECRET, spi = line.spi, "created the ipsec key");
                     Ok(None)
@@ -343,12 +359,20 @@ pub async fn reconcile(
                 .data
                 .get_or_insert_with(BTreeMap::new)
                 .insert(DATA_KEY.to_string(), ByteString(line.render().into_bytes()));
-            secret.metadata.annotations =
-                Some(stamp(secret.metadata.annotations.take().unwrap_or_default(), requested, now));
+            secret.metadata.annotations = Some(stamp(
+                secret.metadata.annotations.take().unwrap_or_default(),
+                requested,
+                now,
+            ));
             // A replace carries the resourceVersion from the GET, so a
             // concurrent edit fails it rather than being overwritten.
             api.replace(SECRET, &PostParams::default(), &secret).await?;
-            info!(secret = SECRET, from_spi = from.spi, spi = line.spi, "rotated the ipsec key");
+            info!(
+                secret = SECRET,
+                from_spi = from.spi,
+                spi = line.spi,
+                "rotated the ipsec key"
+            );
             Ok(None)
         }
     }
@@ -357,11 +381,16 @@ pub async fn reconcile(
 /// IPsec is off: delete the keyfile Secret if this operator made it.
 pub async fn remove(client: &Client) -> Result<(), IpsecError> {
     let api: Api<Secret> = Api::namespaced(client.clone(), NAMESPACE);
-    let Some(secret) = api.get_opt(SECRET).await? else { return Ok(()) };
+    let Some(secret) = api.get_opt(SECRET).await? else {
+        return Ok(());
+    };
     if !is_ours(&secret) {
         return Ok(());
     }
-    info!(secret = SECRET, "removing — ipsec is no longer the encryption type");
+    info!(
+        secret = SECRET,
+        "removing — ipsec is no longer the encryption type"
+    );
     match api.delete(SECRET, &DeleteParams::default()).await {
         Ok(_) => Ok(()),
         Err(KubeError::Api(e)) if e.code == 404 => Ok(()),
@@ -418,7 +447,10 @@ mod tests {
         assert!(!next.per_tunnel);
         assert_eq!(next.algorithm, "rfc4106(gcm(aes))");
         assert_eq!(next.icv_bits, 128);
-        assert_eq!(next.render(), format!("1 rfc4106(gcm(aes)) {} 128\n", "ab".repeat(36)));
+        assert_eq!(
+            next.render(),
+            format!("1 rfc4106(gcm(aes)) {} 128\n", "ab".repeat(36))
+        );
     }
 
     #[test]
@@ -444,7 +476,9 @@ mod tests {
         let debug = format!("{line:?}");
         assert!(!debug.contains("00112233"), "{debug}");
         assert!(debug.contains("redacted"));
-        let err = KeyLine::parse("3 rfc4106(gcm(aes)) 00112233zz 128").unwrap_err().to_string();
+        let err = KeyLine::parse("3 rfc4106(gcm(aes)) 00112233zz 128")
+            .unwrap_err()
+            .to_string();
         assert!(!err.contains("00112233"), "{err}");
     }
 
@@ -461,8 +495,14 @@ mod tests {
         assert_eq!(plan(None, None, t(0)).unwrap(), Plan::Create);
         assert_eq!(plan(None, Some("1"), t(0)).unwrap(), Plan::Create);
         // Present, nothing asked: kept, even one with no annotations (made by hand).
-        assert_eq!(plan(Some(&Existing::default()), None, t(0)).unwrap(), Plan::Keep);
-        assert_eq!(plan(Some(&present(None, None)), None, t(0)).unwrap(), Plan::Keep);
+        assert_eq!(
+            plan(Some(&Existing::default()), None, t(0)).unwrap(),
+            Plan::Keep
+        );
+        assert_eq!(
+            plan(Some(&present(None, None)), None, t(0)).unwrap(),
+            Plan::Keep
+        );
     }
 
     #[test]
@@ -474,22 +514,44 @@ mod tests {
             other => panic!("expected a rotation, got {other:?}"),
         }
         // A hand-made Secret has handled nothing yet: the first request rotates it.
-        assert!(matches!(plan(Some(&present(None, None)), Some("x"), t(0)).unwrap(), Plan::Rotate(_)));
+        assert!(matches!(
+            plan(Some(&present(None, None)), Some("x"), t(0)).unwrap(),
+            Plan::Rotate(_)
+        ));
     }
 
     #[test]
     fn a_second_rotation_waits_out_the_first_ones_window() {
         let e = present(Some("1"), Some(t(0)));
-        assert_eq!(plan(Some(&e), Some("2"), t(60)).unwrap(), Plan::Wait(Duration::from_secs(240)));
-        assert!(matches!(plan(Some(&e), Some("2"), t(300)).unwrap(), Plan::Rotate(_)));
+        assert_eq!(
+            plan(Some(&e), Some("2"), t(60)).unwrap(),
+            Plan::Wait(Duration::from_secs(240))
+        );
+        assert!(matches!(
+            plan(Some(&e), Some("2"), t(300)).unwrap(),
+            Plan::Rotate(_)
+        ));
     }
 
     #[test]
     fn rotating_needs_a_key_to_rotate_from() {
-        let e = Existing { keys: None, handled: Some("1".into()), rotated_at: None };
-        assert!(matches!(plan(Some(&e), Some("2"), t(0)), Err(KeyError::Missing)));
-        let e = Existing { keys: Some("junk".into()), ..Default::default() };
-        assert!(matches!(plan(Some(&e), Some("2"), t(0)), Err(KeyError::Unparsable(_))));
+        let e = Existing {
+            keys: None,
+            handled: Some("1".into()),
+            rotated_at: None,
+        };
+        assert!(matches!(
+            plan(Some(&e), Some("2"), t(0)),
+            Err(KeyError::Missing)
+        ));
+        let e = Existing {
+            keys: Some("junk".into()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            plan(Some(&e), Some("2"), t(0)),
+            Err(KeyError::Unparsable(_))
+        ));
     }
 
     #[test]
@@ -500,12 +562,18 @@ mod tests {
         assert!(is_ours(&s));
         assert_eq!(s.metadata.name.as_deref(), Some(SECRET));
         assert_eq!(s.metadata.namespace.as_deref(), Some("kube-system"));
-        assert_eq!(s.metadata.owner_references.as_ref().unwrap()[0].uid, "uid-1");
+        assert_eq!(
+            s.metadata.owner_references.as_ref().unwrap()[0].uid,
+            "uid-1"
+        );
 
         let back = existing(&s);
         assert_eq!(back.handled.as_deref(), Some("r1"));
         assert_eq!(back.rotated_at, Some(t(0)));
-        assert_eq!(KeyLine::parse(back.keys.as_deref().unwrap()).unwrap(), KeyLine::fresh(&KEY));
+        assert_eq!(
+            KeyLine::parse(back.keys.as_deref().unwrap()).unwrap(),
+            KeyLine::fresh(&KEY)
+        );
         // So the request that was current at creation does not rotate it again.
         assert_eq!(plan(Some(&back), Some("r1"), t(0)).unwrap(), Plan::Keep);
 

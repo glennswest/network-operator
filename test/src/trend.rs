@@ -56,9 +56,17 @@ pub fn p95(v: &[u64]) -> u64 {
 pub fn regression(waves: &[Wave]) -> Result<String, (usize, String)> {
     for (i, w) in waves.iter().enumerate() {
         if w.residue > 0 {
-            return Err((w.n, format!("wave {} left {} objects/endpoints behind after draining", w.n, w.residue)));
+            return Err((
+                w.n,
+                format!(
+                    "wave {} left {} objects/endpoints behind after draining",
+                    w.n, w.residue
+                ),
+            ));
         }
-        let Some(base) = waves[..i].iter().find(|b| b.pods == w.pods) else { continue };
+        let Some(base) = waves[..i].iter().find(|b| b.pods == w.pods) else {
+            continue;
+        };
         let ready_limit = base.ready_p95_ms * READY_FACTOR.0 / READY_FACTOR.1 + READY_SLACK_MS;
         if w.ready_p95_ms > ready_limit {
             return Err((w.n, format!("wave {} ({} pods) got Ready in p95 {} ms; wave {} took {} ms (limit {ready_limit})", w.n, w.pods, w.ready_p95_ms, base.n, base.ready_p95_ms)));
@@ -77,7 +85,13 @@ mod tests {
     use super::*;
 
     fn w(n: usize, pods: usize, ready: u64, reach: u64) -> Wave {
-        Wave { n, pods, ready_p95_ms: ready, reach_p95_ms: reach, ..Default::default() }
+        Wave {
+            n,
+            pods,
+            ready_p95_ms: ready,
+            reach_p95_ms: reach,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -91,7 +105,12 @@ mod tests {
 
     #[test]
     fn steady_waves_pass() {
-        let waves = [w(1, 100, 20_000, 3), w(2, 50, 9_000, 2), w(3, 100, 25_000, 5), w(4, 50, 11_000, 4)];
+        let waves = [
+            w(1, 100, 20_000, 3),
+            w(2, 50, 9_000, 2),
+            w(3, 100, 25_000, 5),
+            w(4, 50, 11_000, 4),
+        ];
         assert!(regression(&waves).is_ok());
     }
 
@@ -99,7 +118,12 @@ mod tests {
     fn a_slowdown_names_the_first_wave_against_its_own_size() {
         // Wave 2 is smaller, so it is not compared with wave 1; wave 3 is
         // wave 1's size and far slower.
-        let waves = [w(1, 100, 20_000, 3), w(2, 50, 90_000, 2), w(3, 100, 40_000, 3), w(4, 100, 60_000, 3)];
+        let waves = [
+            w(1, 100, 20_000, 3),
+            w(2, 50, 90_000, 2),
+            w(3, 100, 40_000, 3),
+            w(4, 100, 60_000, 3),
+        ];
         let (n, why) = regression(&waves).unwrap_err();
         assert_eq!(n, 3, "{why}");
         let waves = [w(1, 10, 1000, 2), w(2, 10, 1000, 60)];

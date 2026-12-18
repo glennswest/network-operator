@@ -23,8 +23,8 @@ use k8s_openapi::api::apps::v1::{
 use k8s_openapi::api::core::v1::{
     Affinity, ConfigMap, Container, ContainerPort, KeyToPath, NodeAffinity, NodeSelector,
     NodeSelectorRequirement, NodeSelectorTerm, PodAffinity, PodAffinityTerm, PodAntiAffinity,
-    PodSpec, PodTemplateSpec, Probe, SELinuxOptions, SecurityContext, Service, ServicePort,
-    ServiceSpec, ServiceAccount, Volume, VolumeMount,
+    PodSpec, PodTemplateSpec, Probe, SELinuxOptions, SecurityContext, Service, ServiceAccount,
+    ServicePort, ServiceSpec, Volume, VolumeMount,
 };
 use k8s_openapi::api::core::v1::{Capabilities, ConfigMapVolumeSource};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
@@ -76,7 +76,10 @@ pub fn all(cfg: &EffectiveConfig) -> Vec<Rendered> {
 /// Envoy needs no API access — it only talks to the agent over a unix socket —
 /// so this ServiceAccount deliberately has no ClusterRole bound to it.
 fn service_account(cfg: &EffectiveConfig) -> ServiceAccount {
-    ServiceAccount { metadata: meta(cfg, ENVOY_SA, &[]), ..Default::default() }
+    ServiceAccount {
+        metadata: meta(cfg, ENVOY_SA, &[]),
+        ..Default::default()
+    }
 }
 
 fn config_map(cfg: &EffectiveConfig) -> ConfigMap {
@@ -388,8 +391,14 @@ mod tests {
             .iter()
             .map(|l| l["address"]["socketAddress"]["portValue"].as_i64().unwrap())
             .collect();
-        assert!(ports.contains(&(HEALTH_PORT as i64)), "health port missing: {ports:?}");
-        assert!(ports.contains(&(METRICS_PORT as i64)), "metrics port missing: {ports:?}");
+        assert!(
+            ports.contains(&(HEALTH_PORT as i64)),
+            "health port missing: {ports:?}"
+        );
+        assert!(
+            ports.contains(&(METRICS_PORT as i64)),
+            "metrics port missing: {ports:?}"
+        );
     }
 
     #[test]
@@ -414,7 +423,10 @@ mod tests {
             .clone()
             .unwrap();
         // Bumping Cilium must not invent an envoy tag that does not exist.
-        assert!(!image.contains("1.20.0"), "envoy image tracked the cilium version: {image}");
+        assert!(
+            !image.contains("1.20.0"),
+            "envoy image tracked the cilium version: {image}"
+        );
         assert!(image.starts_with("quay.io/cilium/cilium-envoy:v"));
     }
 
@@ -424,7 +436,9 @@ mod tests {
         cfg.envoy_image = "mirror.local/cilium-envoy:v1.36.9-custom".into();
         let ds = daemon_set(&cfg);
         assert_eq!(
-            ds.spec.unwrap().template.spec.unwrap().containers[0].image.as_deref(),
+            ds.spec.unwrap().template.spec.unwrap().containers[0]
+                .image
+                .as_deref(),
             Some("mirror.local/cilium-envoy:v1.36.9-custom")
         );
     }
@@ -434,17 +448,38 @@ mod tests {
         let ds = daemon_set(&enabled());
         let a = ds.spec.unwrap().template.spec.unwrap().affinity.unwrap();
 
-        let with_agent = &a.pod_affinity.unwrap().required_during_scheduling_ignored_during_execution.unwrap()[0];
+        let with_agent = &a
+            .pod_affinity
+            .unwrap()
+            .required_during_scheduling_ignored_during_execution
+            .unwrap()[0];
         assert_eq!(
-            with_agent.label_selector.as_ref().unwrap().match_labels.as_ref().unwrap()["k8s-app"],
+            with_agent
+                .label_selector
+                .as_ref()
+                .unwrap()
+                .match_labels
+                .as_ref()
+                .unwrap()["k8s-app"],
             "cilium"
         );
 
-        let not_itself = &a.pod_anti_affinity.unwrap().required_during_scheduling_ignored_during_execution.unwrap()[0];
+        let not_itself = &a
+            .pod_anti_affinity
+            .unwrap()
+            .required_during_scheduling_ignored_during_execution
+            .unwrap()[0];
         assert_eq!(not_itself.topology_key, "kubernetes.io/hostname");
 
-        let no_schedule = &a.node_affinity.unwrap().required_during_scheduling_ignored_during_execution.unwrap()
-            .node_selector_terms[0].match_expressions.clone().unwrap()[0];
+        let no_schedule = &a
+            .node_affinity
+            .unwrap()
+            .required_during_scheduling_ignored_during_execution
+            .unwrap()
+            .node_selector_terms[0]
+            .match_expressions
+            .clone()
+            .unwrap()[0];
         assert_eq!(no_schedule.key, "cilium.io/no-schedule");
         assert_eq!(no_schedule.operator, "NotIn");
     }
@@ -463,7 +498,10 @@ mod tests {
             .security_context
             .expect("pod-level securityContext is required");
         assert_eq!(sc.app_armor_profile.unwrap().type_, "Unconfined");
-        assert!(sc.seccomp_profile.is_none(), "envoy does not unconfine seccomp");
+        assert!(
+            sc.seccomp_profile.is_none(),
+            "envoy does not unconfine seccomp"
+        );
     }
 
     #[test]
@@ -481,7 +519,13 @@ mod tests {
         let ds = daemon_set(&enabled());
         let c = &ds.spec.unwrap().template.spec.unwrap().containers[0];
         assert_eq!(
-            c.liveness_probe.as_ref().unwrap().http_get.as_ref().unwrap().port,
+            c.liveness_probe
+                .as_ref()
+                .unwrap()
+                .http_get
+                .as_ref()
+                .unwrap()
+                .port,
             IntOrString::Int(HEALTH_PORT)
         );
         assert_eq!(c.ports.as_ref().unwrap()[0].container_port, METRICS_PORT);

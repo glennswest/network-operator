@@ -48,7 +48,10 @@ pub fn lookup(version: &str) -> Option<&'static Pin> {
 
 /// The versions in [`PINS`], for error messages.
 pub fn known_versions() -> String {
-    PINS.iter().map(|p| p.version).collect::<Vec<_>>().join(", ")
+    PINS.iter()
+        .map(|p| p.version)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Whether `image` is a reference pinned by digest: `<repository>@sha256:<64 hex>`.
@@ -61,7 +64,9 @@ pub fn is_digest_ref(image: &str) -> bool {
     };
     !repo.is_empty()
         && hex.len() == 64
-        && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && hex
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[cfg(test)]
@@ -72,7 +77,11 @@ mod tests {
     fn every_pin_is_a_well_formed_digest() {
         for p in PINS {
             for d in [p.agent, p.operator, p.hubble_relay] {
-                assert!(is_digest_ref(&format!("quay.io/cilium/x@{d}")), "{} {d}", p.version);
+                assert!(
+                    is_digest_ref(&format!("quay.io/cilium/x@{d}")),
+                    "{} {d}",
+                    p.version
+                );
             }
         }
     }
@@ -88,7 +97,9 @@ mod tests {
     fn a_tag_is_not_a_digest() {
         assert!(!is_digest_ref("quay.io/cilium/cilium:v1.20.2"));
         assert!(!is_digest_ref("quay.io/cilium/cilium@sha256:abc"));
-        assert!(!is_digest_ref("@sha256:9d308e3f7f05972b0b0604c40d2b0f08fa2f6a55084fef1e1aaadb469e430639"));
+        assert!(!is_digest_ref(
+            "@sha256:9d308e3f7f05972b0b0604c40d2b0f08fa2f6a55084fef1e1aaadb469e430639"
+        ));
         assert!(!is_digest_ref(
             "quay.io/cilium/cilium@sha256:9D308E3F7F05972B0B0604C40D2B0F08FA2F6A55084FEF1E1AAADB469E430639"
         ));

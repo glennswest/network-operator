@@ -18,7 +18,6 @@ use super::{
 /// `genevePort`.
 const TUNNEL_PORT: &str = "8472";
 
-
 pub fn render(cfg: &EffectiveConfig) -> Rendered {
     typed(ConfigMap {
         metadata: meta(cfg, CONFIG_MAP, &[]),
@@ -58,7 +57,10 @@ pub fn data(cfg: &EffectiveConfig) -> BTreeMap<String, String> {
             if cfg.ipv6() {
                 set("ipv6-native-routing-cidr", &cfg.pod_cidrs(true).join(","));
             }
-            set("auto-direct-node-routes", bool_str(cfg.auto_direct_node_routes));
+            set(
+                "auto-direct-node-routes",
+                bool_str(cfg.auto_direct_node_routes),
+            );
         }
     }
     // The families are the ones clusterNetwork has (#45): IPv4, IPv6, or both.
@@ -96,7 +98,10 @@ pub fn data(cfg: &EffectiveConfig) -> BTreeMap<String, String> {
     }
 
     // --- services ---
-    set("kube-proxy-replacement", bool_str(cfg.kube_proxy_replacement));
+    set(
+        "kube-proxy-replacement",
+        bool_str(cfg.kube_proxy_replacement),
+    );
     set("k8s-service-host", &cfg.k8s_service_host);
     set("k8s-service-port", &cfg.k8s_service_port.to_string());
     set("bpf-lb-external-clusterip", "false");
@@ -128,7 +133,10 @@ pub fn data(cfg: &EffectiveConfig) -> BTreeMap<String, String> {
             set("enable-ipsec", "true");
             set("ipsec-key-file", crate::ipsec::KEY_FILE);
             set("enable-ipsec-key-watcher", "true");
-            set("ipsec-key-rotation-duration", crate::ipsec::ROTATION_DURATION);
+            set(
+                "ipsec-key-rotation-duration",
+                crate::ipsec::ROTATION_DURATION,
+            );
             set("enable-ipsec-encrypted-overlay", "false");
         }
     }
@@ -170,8 +178,14 @@ pub fn data(cfg: &EffectiveConfig) -> BTreeMap<String, String> {
     // --- metrics ---
     // The ports are named on the pods and fronted by Services (services.rs).
     set("enable-metrics", "true");
-    set("prometheus-serve-addr", &format!(":{AGENT_PROMETHEUS_PORT}"));
-    set("operator-prometheus-serve-addr", &format!(":{OPERATOR_PROMETHEUS_PORT}"));
+    set(
+        "prometheus-serve-addr",
+        &format!(":{AGENT_PROMETHEUS_PORT}"),
+    );
+    set(
+        "operator-prometheus-serve-addr",
+        &format!(":{OPERATOR_PROMETHEUS_PORT}"),
+    );
     // The embedded proxy's metrics; a standalone cilium-envoy serves its own
     // on the same port (envoy.rs), so the agent must not also bind it.
     if !cfg.envoy {
@@ -299,7 +313,9 @@ mod tests {
         assert_eq!(d["enable-ipv6"], "false");
         assert_eq!(d["enable-ipv4-masquerade"], "true");
         assert_eq!(d["enable-ipv6-masquerade"], "false");
-        assert!(!d.keys().any(|k| k.starts_with("ipv6-") || k.starts_with("cluster-pool-ipv6")));
+        assert!(!d
+            .keys()
+            .any(|k| k.starts_with("ipv6-") || k.starts_with("cluster-pool-ipv6")));
     }
 
     #[test]
