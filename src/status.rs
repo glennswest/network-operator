@@ -14,6 +14,7 @@ use serde_json::json;
 use tracing::debug;
 
 use crate::crd::{Network, NetworkStatus};
+use crate::device::{NodeDevice, NodeDeviceStatus};
 use crate::render::FIELD_MANAGER;
 use crate::vlan::crd::{Vlan, VlanStatus};
 
@@ -31,6 +32,12 @@ pub async fn write(
 pub async fn write_vlan(client: &Client, name: &str, status: &VlanStatus) -> Result<Vlan, KubeError> {
     let api: Api<Vlan> = Api::all(client.clone());
     write_status(&api, name, "VLAN", status, |v: &mut Vlan| v.status = Some(status.clone())).await
+}
+
+/// Write the node agent's `NodeDevice.status` with the same rustkube fallbacks.
+pub async fn write_node_device(client: &Client, name: &str, status: &NodeDeviceStatus) -> Result<NodeDevice, KubeError> {
+    let api: Api<NodeDevice> = Api::all(client.clone());
+    write_status(&api, name, "NodeDevice", status, |d: &mut NodeDevice| d.status = Some(status.clone())).await
 }
 
 /// The ladder, for any `network.storm.io/v1` kind: `set` puts the status on

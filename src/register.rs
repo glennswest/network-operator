@@ -17,6 +17,7 @@ use kube::{Client, CustomResourceExt};
 use tracing::{info, warn};
 
 use crate::crd::Network;
+use crate::device::NodeDevice;
 use crate::vlan::crd::Vlan;
 
 /// Which operator version last wrote the CRD.
@@ -34,6 +35,11 @@ pub fn crd() -> CustomResourceDefinition {
 /// The `VLAN` CRD (#32), stamped the same way.
 pub fn vlan_crd() -> CustomResourceDefinition {
     stamp(Vlan::crd())
+}
+
+/// The per-node NIC settings CRD.
+pub fn node_device_crd() -> CustomResourceDefinition {
+    stamp(NodeDevice::crd())
 }
 
 fn stamp(mut crd: CustomResourceDefinition) -> CustomResourceDefinition {
@@ -107,6 +113,10 @@ pub async fn ensure_crd(client: &Client) -> Result<(), kube::Error> {
 /// Register the `VLAN` CRD, or bring it up to this operator's schema.
 pub async fn ensure_vlan_crd(client: &Client) -> Result<(), kube::Error> {
     ensure(client, vlan_crd()).await
+}
+
+pub async fn ensure_node_device_crd(client: &Client) -> Result<(), kube::Error> {
+    ensure(client, node_device_crd()).await
 }
 
 async fn ensure(client: &Client, mut ours: CustomResourceDefinition) -> Result<(), kube::Error> {
@@ -224,5 +234,14 @@ mod tests {
         assert_eq!(c.spec.scope, "Cluster");
         assert!(c.spec.versions[0].subresources.as_ref().unwrap().status.is_some());
         assert_eq!(c.metadata.annotations.unwrap()[VERSION_ANNOTATION], OPERATOR_VERSION);
+    }
+
+    #[test]
+    fn the_node_device_crd_is_cluster_scoped_with_status() {
+        let c = node_device_crd();
+        assert_eq!(c.metadata.name.as_deref(), Some("nodedevices.network.storm.io"));
+        assert_eq!(c.spec.names.kind, "NodeDevice");
+        assert_eq!(c.spec.scope, "Cluster");
+        assert!(c.spec.versions[0].subresources.as_ref().unwrap().status.is_some());
     }
 }

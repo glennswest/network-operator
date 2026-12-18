@@ -28,6 +28,9 @@ rules:
   resources: ["vlans"]
   verbs: ["get", "list", "watch", "update"]
 - apiGroups: ["network.storm.io"]
+  resources: ["nodedevices"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["network.storm.io"]
   resources: ["vlans/status"]
   verbs: ["get", "patch", "update"]
 - apiGroups: ["k8s.cni.cncf.io"]
@@ -69,6 +72,9 @@ rules:
 - apiGroups: ["network.storm.io"]
   resources: ["vlans"]
   verbs: ["get", "list", "watch"]
+- apiGroups: ["network.storm.io"]
+  resources: ["nodedevices", "nodedevices/status"]
+  verbs: ["get", "list", "watch", "patch", "update"]
 # Its report goes on its own node (network.storm.io/vlan-agent).
 - apiGroups: [""]
   resources: ["nodes"]
@@ -144,8 +150,8 @@ spec:
             drop: ["ALL"]
 ---
 # The node agent: host network (it programs the host's bridge over netlink),
-# NET_ADMIN and nothing else. It touches only `vlan_filtering` and the VLAN
-# entries it added on BRIDGE's uplink ports (src/vlan/agent.rs).
+# NET_ADMIN and nothing else. It applies VLAN entries and NodeDevice BIG TCP
+# settings on physical NICs (src/vlan/agent.rs, src/device.rs).
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

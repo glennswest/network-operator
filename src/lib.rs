@@ -18,6 +18,7 @@
 pub mod apply;
 pub mod controller;
 pub mod crd;
+pub mod device;
 pub mod health;
 pub mod immutable;
 pub mod ipsec;

@@ -31,6 +31,7 @@ use serde_json::json;
 use tracing::{info, warn};
 
 use super::crd::Vlan;
+use crate::device::NodeDevice;
 use super::netlink::{self, Netlink};
 use super::{accept, NodeState, DEFAULT_PVID, NODE_STATE_ANNOTATION};
 use crate::metrics::{FailureReason, Metrics};
@@ -294,17 +295,21 @@ pub struct Settings {
 /// Run the agent until the process is signalled.
 pub async fn run(client: Client, settings: Settings, metrics: Arc<Metrics>) -> anyhow::Result<()> {
     let vlans: Api<Vlan> = Api::all(client.clone());
+    let devices: Api<NodeDevice> = Api::all(client.clone());
     let nodes: Api<Node> = Api::all(client.clone());
-    let mut triggers = super::controller::changes(vec![super::controller::watch(vlans.clone())]);
+    let mut triggers = super::controller::changes(vec![super::controller::watch(vlans.clone()), super::controller::watch(devices)]);
     info!(bridge = %settings.bridge, node = %settings.node, "starting VLAN node agent");
     metrics.set_ready();
 
     loop {
         let started = Instant::now();
-        match pass(&vlans, &nodes, &settings).await {
-            Ok(()) => metrics.record_success(chrono::Utc::now().timestamp(), started.elapsed().as_micros() as u64),
-            Err(e) => {
-                warn!(error = %e, "agent pass failed");
+        let vlan_result = pass(&vlans, &nodes, &settings).await;
+        let device_result = crate::device::reconcile(&client, &settings.node, &settings.sys).await;
+        match (vlan_result, device_result) {
+            (Ok(()), Ok(())) => metrics.record_success(chrono::Utc::now().timestamp(), started.elapsed().as_micros() as u64),
+            (vlan, device) => {
+                if let Err(e) = vlan { warn!(error = %e, "VLAN pass failed"); }
+                if let Err(e) = device { warn!(error = %e, "NIC settings pass failed"); }
                 metrics.record_failure(FailureReason::Kube, started.elapsed().as_micros() as u64);
             }
         }

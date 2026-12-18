@@ -42,6 +42,12 @@ const IFLA_MASTER: u16 = 10;
 const IFLA_LINKINFO: u16 = 18;
 const IFLA_AF_SPEC: u16 = 26;
 const IFLA_EXT_MASK: u16 = 29;
+// include/uapi/linux/if_link.h; keep in step with the kernel's enum.
+const IFLA_GSO_MAX_SIZE: u16 = 41;
+const IFLA_GRO_MAX_SIZE: u16 = 58;
+const IFLA_TSO_MAX_SIZE: u16 = 59;
+const IFLA_GSO_IPV4_MAX_SIZE: u16 = 63;
+const IFLA_GRO_IPV4_MAX_SIZE: u16 = 64;
 const IFLA_INFO_KIND: u16 = 1;
 const IFLA_INFO_DATA: u16 = 2;
 const IFLA_BR_VLAN_FILTERING: u16 = 7;
@@ -132,6 +138,52 @@ pub fn dump_message(seq: u32) -> Vec<u8> {
     link_message(RTM_GETLINK, NLM_F_REQUEST | NLM_F_DUMP, seq, AF_BRIDGE, 0, |b| {
         push_attr(b, IFLA_EXT_MASK, &RTEXT_FILTER_BRVLAN.to_ne_bytes())
     })
+}
+
+/// `ip -d link show dev <index>`: one link, including the driver's TSO cap.
+pub fn get_link_message(seq: u32, index: i32) -> Vec<u8> {
+    link_message(RTM_GETLINK, NLM_F_REQUEST, seq, AF_UNSPEC, index, |_| {})
+}
+
+/// `ip link set dev <index> gso_max_size ... gro_max_size ...` and the IPv4
+/// pair, in one atomic rtnetlink request.
+pub fn big_tcp_message(seq: u32, index: i32, gso: u32, gro: u32) -> Vec<u8> {
+    link_message(RTM_NEWLINK, NLM_F_REQUEST | NLM_F_ACK, seq, AF_UNSPEC, index, |b| {
+        for (ty, value) in [
+            (IFLA_GSO_MAX_SIZE, gso),
+            (IFLA_GRO_MAX_SIZE, gro),
+            (IFLA_GSO_IPV4_MAX_SIZE, gso),
+            (IFLA_GRO_IPV4_MAX_SIZE, gro),
+        ] {
+            push_attr(b, ty, &value.to_ne_bytes());
+        }
+    })
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct LinkLimits {
+    pub gso_max_size: Option<u32>,
+    pub gro_max_size: Option<u32>,
+    pub tso_max_size: Option<u32>,
+    pub gso_ipv4_max_size: Option<u32>,
+    pub gro_ipv4_max_size: Option<u32>,
+}
+
+pub fn link_limits(buf: &[u8]) -> LinkLimits {
+    let mut out = LinkLimits::default();
+    for (ty, value) in attrs(buf) {
+        if value.len() != 4 { continue }
+        let n = u32::from_ne_bytes(value.try_into().unwrap());
+        match ty {
+            IFLA_GSO_MAX_SIZE => out.gso_max_size = Some(n),
+            IFLA_GRO_MAX_SIZE => out.gro_max_size = Some(n),
+            IFLA_TSO_MAX_SIZE => out.tso_max_size = Some(n),
+            IFLA_GSO_IPV4_MAX_SIZE => out.gso_ipv4_max_size = Some(n),
+            IFLA_GRO_IPV4_MAX_SIZE => out.gro_ipv4_max_size = Some(n),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// One netlink message in a receive buffer.
@@ -340,6 +392,26 @@ impl Netlink {
     pub fn set_vlan_filtering(&mut self, bridge_index: i32) -> io::Result<()> {
         self.request(|seq| vlan_filtering_message(seq, bridge_index))
     }
+
+    pub fn set_big_tcp(&mut self, index: i32, gso: u32, gro: u32) -> io::Result<()> {
+        self.request(|seq| big_tcp_message(seq, index, gso, gro))
+    }
+
+    pub fn link_limits(&mut self, index: i32) -> io::Result<LinkLimits> {
+        let seq = self.next_seq();
+        self.send(&get_link_message(seq, index))?;
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = self.recv(&mut buf)?;
+            for r in replies(&buf[..n]) {
+                match r {
+                    Reply::Link { seq: s, index: i, attrs } if s == seq && i == index => return Ok(link_limits(attrs)),
+                    Reply::Error { seq: s, errno } if s == seq => return Err(io::Error::from_raw_os_error(-errno)),
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 /// A link's ifindex, from sysfs.
@@ -365,6 +437,20 @@ pub fn is_uplink(sys: &Path, port: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn big_tcp_sets_both_ip_families_without_changing_mtu() {
+        let msg = big_tcp_message(7, 4, 196608, 131072);
+        assert_eq!(u16::from_ne_bytes(msg[4..6].try_into().unwrap()), RTM_NEWLINK);
+        assert_eq!(i32::from_ne_bytes(msg[20..24].try_into().unwrap()), 4);
+        let a = attrs(&msg[32..]);
+        assert_eq!(a.iter().map(|(ty, _)| *ty).collect::<Vec<_>>(), [
+            IFLA_GSO_MAX_SIZE, IFLA_GRO_MAX_SIZE, IFLA_GSO_IPV4_MAX_SIZE, IFLA_GRO_IPV4_MAX_SIZE,
+        ]);
+        let limits = link_limits(&msg[32..]);
+        assert_eq!(limits.gso_max_size, Some(196608));
+        assert_eq!(limits.gro_ipv4_max_size, Some(131072));
+    }
 
     #[test]
     fn a_vid_add_is_the_message_bridge_vlan_add_sends() {

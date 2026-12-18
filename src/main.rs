@@ -114,6 +114,7 @@ async fn run(health_addr: std::net::SocketAddr, controllers: &[ControllerKind]) 
     }
     if vlans {
         register::ensure_vlan_crd(&client).await?;
+        register::ensure_node_device_crd(&client).await?;
     }
     match (network, vlans) {
         (true, true) => {
