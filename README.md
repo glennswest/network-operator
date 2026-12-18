@@ -23,7 +23,7 @@ slide deck of the same material is in [`docs/presentation.md`](docs/presentation
 ## What it does today
 
 - **One binary, three commands:** `run` (the controllers, the default),
-  `node-agent` (the VLAN layer's per-node agent) and `dry-run` (render a
+  `node-agent` (VLAN and node NIC settings) and `dry-run` (render a
   `Network` manifest to YAML, no cluster).
 - **Two independent controllers**, picked with `run --controllers`:
   `network` (Cilium from the `Network` CR; the default) and `vlan` (`VLAN`
@@ -422,10 +422,44 @@ default (rustkube-node#346), and a pod may not name another namespace's NAD
 (namespace isolation, rustkube-node#347). Until #347, a pod in a namespace
 that is not allowed can still reach a VLAN by naming `allowed-ns/vlan10`.
 
-Deploy: `make deploy-vlan` (`deploy/crds/network.storm.io_vlans.yaml` and
+Deploy: `make deploy-vlan` (the VLAN and NodeDevice CRDs in `deploy/crds/`, and
 `deploy/vlan.yaml`: the controller Deployment, the agent DaemonSet and their
 narrow RBAC, all in `kube-system`). The live check is the `vlan` test suite
 (`test/README.md`).
+
+## Per-node BIG TCP (`NodeDevice` CR, #61)
+
+The node agent also watches a cluster-scoped `NodeDevice` named for its Node.
+No `NodeDevice`, or a device with no `bigTcp`, leaves the link's limits alone.
+For a physical NIC whose driver reports a TSO maximum above 65536 bytes:
+
+```yaml
+apiVersion: network.storm.io/v1
+kind: NodeDevice
+metadata:
+  name: blade1          # the Kubernetes Node name
+spec:
+  devices:
+  - name: enp4s0f0      # a physical NIC on that node
+    bigTcp:
+      gso: 196608       # bytes; IPv6 and IPv4 transmit super-packets
+      gro: 196608       # bytes; IPv6 and IPv4 receive aggregation
+  # - name: enp4s0f1
+  #   bigTcp: auto      # use the driver's TSO maximum, capped at 524280
+```
+
+On startup, every resource change, and each node-agent resync, the agent
+reads the link's `tso_max_size` over rtnetlink. It rejects an absent or
+unsupported driver, a virtual link, a duplicate name, or a requested size
+above the driver's limit. Valid requests set `gso_max_size`, `gro_max_size`,
+`gso_ipv4_max_size` and `gro_ipv4_max_size` together and read them back.
+`status.devices` gives each NIC's `ready` value and reason; the agent records
+the resource's `observedGeneration`. Adding a link after the agent starts is
+picked up by the next resync. Pod veths, bridges, VXLAN links and MTUs are
+outside this setting.
+
+The code has unit and netlink-message tests; the live throughput comparison
+on the blades is tracked by #61. No performance number is claimed here.
 
 ## The operator process
 
@@ -596,7 +630,8 @@ stormcentral test run network-operator short --url http://stormcentral.g8.lo
   *carries* its golden (the binary at `/usr/sbin/network-operator`) and
   nothing starts it at boot, the way stormcos carries its optional
   operators (stormcos `docs/OPTIONS.md`; nfsop, stormblock-operator). The
-  only thing that may run from it on stormcos is the VLAN layer:
+  only processes that may run from it on stormcos are the VLAN controller
+  and the node agent (which also applies `NodeDevice` settings):
   `deploy/stormcos/vlan.yaml` is `deploy/vlan.yaml` with `image:
   network-operator` (the golden by name; the kubelet roots the pod on it)
   and `command: ["/usr/sbin/network-operator"]`, in namespace

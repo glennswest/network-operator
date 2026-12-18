@@ -59,6 +59,9 @@ The pipeline is `crd -> modes -> render -> apply`, and everything before
   pure `actions`/`owned_after`/`present`, then netlink), `netlink.rs` (raw
   rtnetlink message build/parse + the socket). `run --controllers vlan`
   runs it alone (the only thing allowed on stormcos); `deploy/vlan.yaml`.
+- `src/device.rs` — `NodeDevice` CRD and the NIC BIG TCP pass (#61). The
+  existing node agent applies it on each pass through `src/vlan/netlink.rs`;
+  `NodeDevice.status.devices` records per-NIC success or refusal.
 
 ## Invariants (do not weaken)
 
@@ -314,6 +317,13 @@ until `deploy/crds/` matches).
       tests, no allowlist. cb4952d; sc-build there: build, 202 unit +
       3+6+3, clippy clean. (An extra whole-crate `cargo fmt --check` failed
       on pre-existing drift, none in lb.rs; auto-filed #56 closed.)
+- [x] #59 and #60 (2026-12-18) removed an unverified requeue interval from
+      the deck and an unsupported conclusion from the research note.
+- [ ] #61 (2026-12-18) BIG TCP code: `NodeDevice` per-node CRD, physical NIC
+      validation, driver `tso_max_size` gate, one rtnetlink write for both
+      GSO/GRO pairs, readback and per-device status. Unit and CRD tests passed
+      in sc-build cabe8bf0f1 at 0de6663. Live before/after on the blades'
+      mlx5 pair (iperf3 and stormblock bench) remains on the issue.
 - [x] #16 test containers — CODE DONE (`test/`, see test/README.md), awaiting
       the first on-cluster run. Verified so far: 25 suite unit tests +
       clippy under sc-build; image built and smoke-run with podman on dev;
