@@ -50,9 +50,24 @@ fn port(name: &str, port: i32, target: IntOrString) -> ServicePort {
     }
 }
 
+/// Preserve the Service CIDR order: Kubernetes uses the first family for the
+/// legacy clusterIP, and a Network may list more than one CIDR per family.
+fn families(cfg: &EffectiveConfig) -> (Vec<String>, String) {
+    let mut families = Vec::new();
+    for cidr in &cfg.service_network {
+        let family = if cidr.contains(':') { "IPv6" } else { "IPv4" };
+        if !families.iter().any(|f| f == family) {
+            families.push(family.to_string());
+        }
+    }
+    let policy = if families.len() == 2 { "RequireDualStack" } else { "SingleStack" };
+    (families, policy.to_string())
+}
+
 /// Headless: a scraper wants every agent, not one picked by a VIP.
 fn headless(cfg: &EffectiveConfig, name: &str, app: &str, p: ServicePort, scrape: i32) -> Rendered {
     let mut m = meta(cfg, name, &[("k8s-app", app)]);
+    let (ip_families, ip_family_policy) = families(cfg);
     m.annotations = Some(BTreeMap::from([
         ("prometheus.io/scrape".to_string(), "true".to_string()),
         ("prometheus.io/port".to_string(), scrape.to_string()),
@@ -62,6 +77,8 @@ fn headless(cfg: &EffectiveConfig, name: &str, app: &str, p: ServicePort, scrape
         spec: Some(ServiceSpec {
             type_: Some("ClusterIP".to_string()),
             cluster_ip: Some("None".to_string()),
+            ip_families: Some(ip_families),
+            ip_family_policy: Some(ip_family_policy),
             selector: selector(),
             ports: Some(vec![p]),
             ..Default::default()
@@ -93,10 +110,13 @@ fn hubble_metrics(cfg: &EffectiveConfig) -> Rendered {
 /// `internalTrafficPolicy: Local`: a client asking for its peers reaches the
 /// agent on its own node, which answers with the full peer list.
 fn hubble_peer(cfg: &EffectiveConfig) -> Rendered {
+    let (ip_families, ip_family_policy) = families(cfg);
     typed(Service {
         metadata: meta(cfg, HUBBLE_PEER, &[("k8s-app", "cilium")]),
         spec: Some(ServiceSpec {
             selector: selector(),
+            ip_families: Some(ip_families),
+            ip_family_policy: Some(ip_family_policy),
             // Port 80 because TLS is off; the chart uses 443 when it is on.
             ports: Some(vec![port("peer-service", 80, IntOrString::Int(HUBBLE_PEER_PORT))]),
             internal_traffic_policy: Some("Local".to_string()),
@@ -129,6 +149,34 @@ mod tests {
         );
         cfg.hubble = false;
         assert_eq!(ids(&cfg), vec!["Service/kube-system/cilium-agent"]);
+    }
+
+    #[test]
+    fn services_follow_the_network_service_families() {
+        for (cidrs, expected_families, expected_policy) in [
+            (vec!["10.96.0.0/12"], vec!["IPv4"], "SingleStack"),
+            (vec!["fd00:10:96::/112"], vec!["IPv6"], "SingleStack"),
+            (
+                vec!["10.96.0.0/12", "fd00:10:96::/112", "10.112.0.0/12"],
+                vec!["IPv4", "IPv6"],
+                "RequireDualStack",
+            ),
+            (
+                vec!["fd00:10:96::/112", "10.96.0.0/12"],
+                vec!["IPv6", "IPv4"],
+                "RequireDualStack",
+            ),
+        ] {
+            let mut cfg = cfg_for(Mode::Overlay);
+            cfg.service_network = cidrs.into_iter().map(str::to_string).collect();
+            for object in render(&cfg) {
+                let service: Service =
+                    serde_json::from_value(serde_json::to_value(&object.obj).unwrap()).unwrap();
+                let spec = service.spec.unwrap();
+                assert_eq!(spec.ip_families.unwrap(), expected_families, "{}", object.id());
+                assert_eq!(spec.ip_family_policy.as_deref(), Some(expected_policy), "{}", object.id());
+            }
+        }
     }
 
     /// A standalone cilium-envoy binds the proxy-metrics host port itself; the

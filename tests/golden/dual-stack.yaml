@@ -565,6 +565,10 @@ metadata:
   namespace: kube-system
 spec:
   clusterIP: None
+  ipFamilies:
+  - IPv4
+  - IPv6
+  ipFamilyPolicy: RequireDualStack
   ports:
   - name: envoy-metrics
     port: 9964
@@ -589,6 +593,10 @@ metadata:
   namespace: kube-system
 spec:
   clusterIP: None
+  ipFamilies:
+  - IPv4
+  - IPv6
+  ipFamilyPolicy: RequireDualStack
   ports:
   - name: hubble-metrics
     port: 9965
@@ -610,6 +618,10 @@ metadata:
   namespace: kube-system
 spec:
   internalTrafficPolicy: Local
+  ipFamilies:
+  - IPv4
+  - IPv6
+  ipFamilyPolicy: RequireDualStack
   ports:
   - name: peer-service
     port: 80

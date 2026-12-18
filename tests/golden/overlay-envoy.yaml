@@ -561,6 +561,9 @@ metadata:
   namespace: kube-system
 spec:
   clusterIP: None
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
   ports:
   - name: hubble-metrics
     port: 9965
@@ -582,6 +585,9 @@ metadata:
   namespace: kube-system
 spec:
   internalTrafficPolicy: Local
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
   ports:
   - name: peer-service
     port: 80
