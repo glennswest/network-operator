@@ -3,6 +3,14 @@
 ## [Unreleased]
 <!-- New unreleased changes go here -->
 
+## [v0.5.1] — 2026-12-18
+
+### Fixed
+- Hubble metrics and peer Services, and the agent metrics Service, set `ipFamilies` from `serviceNetwork` in order and require both families on dual-stack Networks (#62).
+
+### Changed
+- Normalized Rust formatting in the operator and test crates; `make fmt-check` checks both (#63).
+
 ## [v0.5.0] — 2026-12-18
 
 ### Added

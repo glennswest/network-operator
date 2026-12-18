@@ -15,7 +15,7 @@ Network Operator (CNO)**.
 > with the agent DaemonSet, RBAC and config, and manages their
 > **lifecycle**.
 
-Version **0.5.0**. Everything below is read from the source at that version;
+Version **0.5.1**. Everything below is read from the source at that version;
 where the code does not do something yet, this README says so. A short
 slide deck of the same material is in [`docs/presentation.md`](docs/presentation.md)
 (Marp: `npx @marp-team/marp-cli docs/presentation.md`).
@@ -151,7 +151,7 @@ spec:
 | `spec.cni` | `cilium` | The only value. |
 | `spec.mode` | `overlay` | `overlay` \| `native` \| `bgp` \| `encrypted` \| `bare-metal`. |
 | `spec.clusterNetwork` | — (**required**) | Pod CIDR(s), at least one, each a valid CIDR: IPv4, IPv6, or both (dual-stack, #45). The families present set `enable-ipv4` / `enable-ipv6` and their masquerade; cluster-pool and native routing get one key per family (`cluster-pool-ipv4-cidr` / `cluster-pool-ipv6-cidr`, `ipv4-` / `ipv6-native-routing-cidr`). Immutable, so a running IPv4 cluster cannot be made dual-stack in place. |
-| `spec.serviceNetwork` | — (**required**) | Service CIDR(s), at least one, covering the same IP families as `clusterNetwork`. Immutable. Recorded in status and guarded; not written into `cilium-config`. |
+| `spec.serviceNetwork` | — (**required**) | Service CIDR(s), at least one, covering the same IP families as `clusterNetwork`. Immutable. Its family order sets `ipFamilies` on the Hubble and `cilium-agent` Services (`SingleStack` for one family, `RequireDualStack` for both); it is not written into `cilium-config`. |
 | `spec.cilium.version` | `1.20.2` | Resolved to a digest per image via `src/pins.rs` (pinned today: `1.20.2`); a leading `v` is accepted. An unpinned version is **rejected** unless `images` names each needed image by digest. Bumping it is a rolling upgrade. |
 | `spec.cilium.images.agent` / `.operator` / `.hubbleRelay` | from the pin | Full references, each **must** be `<repository>@sha256:<64 hex>`; a tag is rejected. Each one set wins over the pin. `hubbleRelay` is only needed with Hubble on. |
 | `spec.cilium.registry` | `quay.io/cilium` | Repository prefix for the pinned `cilium`, `operator-generic` and `hubble-relay` digests and the `cilium-envoy` default. A mirror serves the same bytes, so the digest carries over. |
@@ -534,12 +534,12 @@ Builds and tests run on the build box, never on the session VM and never as
 root. Push first, then:
 
 ```
-sc-build                          # cargo build && cargo test, on dev.g8.lo
-sc-build 'cargo clippy --all-targets -- -D warnings'
+sc-build --wait                   # cargo test --locked && cargo check --locked --all-targets
+sc-build 'make fmt-check'         # both Rust crates, if checking formatting alone
 ```
 
-`sc-build` fetches the pushed commit into a scratch directory as the
-unprivileged `stormbuild` user, runs the command and deletes the directory.
+`sc-build` fetches the pushed commit onto a fresh build VM as the unprivileged
+`stormbuild` user, runs the command and destroys the VM.
 The tests are pure (unit + golden); no cluster is needed.
 
 Make targets (run through `sc-build 'make …'` where they need cargo):
@@ -548,6 +548,7 @@ Make targets (run through `sc-build 'make …'` where they need cargo):
 |---|---|
 | `make build` | `cargo build --release` |
 | `make test` / `make clippy` | as above |
+| `make fmt-check` | check Rust formatting in the root and `test/` crates |
 | `make crds` | regenerate `deploy/crds/network.storm.io_networks.yaml` from `src/crd.rs` |
 | `make golden` | re-record `tests/golden/` after an intended render change — review the diff |
 | `make dry-run FILE=examples/network-bgp.yaml` | render a CR without a cluster |
@@ -729,9 +730,10 @@ not do yet:
   The same holds for the singleton name (#46): a `Network` not named
   `cluster` is admitted, then marked `Degraded` and ignored.
 - The tunnel protocol is VXLAN only (no Geneve, no port override).
-- IPv6 and dual-stack (#45) are rendered and unit/golden tested but not yet
-  seen on a cluster: no test machine has IPv6 (or runs the operator, #30).
-  The Services this operator renders (Hubble's) stay single-stack.
+- IPv6 and dual-stack (#45, #62) are rendered and unit/golden tested but not
+  yet seen on a cluster: no test machine has IPv6 (or runs the operator, #30).
+  The Hubble and `cilium-agent` Services request the families in
+  `serviceNetwork` order.
 - Rendering is Rust code, not per-Cilium-version templates: `version` changes
   the image digests and the `cilium.io` API version, nothing else. Config
   keys that a newer Cilium renamed are not tracked; the agent and operator

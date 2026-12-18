@@ -98,7 +98,7 @@ object PUT.
 
 ## Version
 
-`0.5.0` (tag `v0.5.0`). Version locations, all must match: `Cargo.toml`,
+`0.5.1` (tag `v0.5.1`). Version locations, all must match: `Cargo.toml`,
 the network-operator package in `Cargo.lock`, `deploy/operator.yaml` and
 `deploy/vlan.yaml` (image tags, twice in the latter), the three CRD stamps
 in `deploy/crds/`, and the current version in `README.md`.
@@ -330,6 +330,13 @@ until `deploy/crds/` matches).
       GSO/GRO pairs, readback and per-device status. Unit and CRD tests passed
       in sc-build cabe8bf0f1 at 0de6663. Live before/after on the blades'
       mlx5 pair (iperf3 and stormblock bench) remains on the issue.
+- [x] #62 (2026-12-18) Hubble and agent metrics Services follow the
+      `serviceNetwork` families in order: `SingleStack` for one family,
+      `RequireDualStack` for two. Unit and golden coverage includes IPv4,
+      IPv6, dual-stack and reversed order. Live IPv6 verification belongs
+      to #57 when an IPv6-capable operator cluster exists.
+- [x] #63 (2026-12-18) formatted existing Rust in the root and `test/`
+      crates; `make fmt-check` checks both without targeting one source file.
 - [x] #16 test containers — CODE DONE (`test/`, see test/README.md), awaiting
       the first on-cluster run. Verified so far: 25 suite unit tests +
       clippy under sc-build; image built and smoke-run with podman on dev;
@@ -405,7 +412,7 @@ until `deploy/crds/` matches).
 
 ## Status
 
-v0.5.0. Renders, applies, drift-heals and reports on Cilium for all five
+v0.5.1. Renders, applies, drift-heals and reports on Cilium for all five
 modes plus the optional standalone Envoy; serves `/healthz`, `/readyz`,
 `/metrics` on :9446; and carries the VLAN layer (`VLAN` CR, `run
 --controllers vlan`, `node-agent`, #32). Standalone (#30): it does not
