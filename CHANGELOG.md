@@ -3,6 +3,9 @@
 ## [Unreleased]
 <!-- New unreleased changes go here -->
 
+### 2026-12-18 (#32)
+- **docs:** updated the VLAN test prerequisites after stormcentral#1333 added runner permissions; live acceptance still needs the VLAN option on a test machine.
+
 ## [v0.5.1] — 2026-12-18
 
 ### Fixed

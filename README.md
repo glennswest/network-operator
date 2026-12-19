@@ -425,7 +425,7 @@ that is not allowed can still reach a VLAN by naming `allowed-ns/vlan10`.
 Deploy: `make deploy-vlan` (the VLAN and NodeDevice CRDs in `deploy/crds/`, and
 `deploy/vlan.yaml`: the controller Deployment, the agent DaemonSet and their
 narrow RBAC, all in `kube-system`). The live check is the `vlan` test suite
-(`test/README.md`).
+(`test/README.md`); it requires that VLAN option on the test machine.
 
 ## Per-node BIG TCP (`NodeDevice` CR, #61)
 

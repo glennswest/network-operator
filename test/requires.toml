@@ -50,9 +50,9 @@ kube_system_writes = [
 # k8s.v1.cni.cncf.io/networks (Multus NADs). Needs deploy/vlan.yaml on the
 # machine and the CNI bridge/static plugins (stormcos#495); could-not-run
 # (exit 2) without the VLAN layer. Run serially, on request, not in the
-# release gates. cluster_write is not read by the runner yet (like
-# kube_system_writes): until it is, the VLAN creates are refused and the
-# suite reports could-not-run.
+# release gates. The runner grants the declared cluster_write and NAD reads
+# (stormcentral#1333); the suite reports could-not-run if the VLAN layer is
+# absent on the chosen machine.
 budget_secs = 900
 cluster_read = [
   { apiGroup = "network.storm.io", resource = "vlans" },
