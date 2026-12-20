@@ -16,3 +16,4 @@ One row per stormcos epic snapshot (stormcentral#2035): this repository's code a
 | [2026-12-17](https://github.com/glennswest/stormcos/blob/HEAD/docs/reports/stormcos-size-report-2026-12-17.pdf) | Thursday | 10,169 | 247 | 37.2 | 273 | no commits |
 | [2026-12-18](https://github.com/glennswest/stormcos/blob/HEAD/docs/reports/stormcos-size-report-2026-12-18.pdf) | Friday | 10,169 | 247 | 37.2 | 273 | no commits |
 | [2026-12-19](https://github.com/glennswest/stormcos/blob/HEAD/docs/reports/stormcos-size-report-2026-12-19.pdf) | Saturday | 12,573 | 251 | 38.7 | 325 | 12 commits, +2759 net / 3,556 added lines in 1.5 h (1,839 net, 2,371 added per hour); codex gpt-6-sol |
+| [2026-12-20](https://github.com/glennswest/stormcos/blob/HEAD/docs/reports/stormcos-size-report-2026-12-20.pdf) | Sunday | 12,573 | 251 | 38.7 | 325 | no commits |
